@@ -105,10 +105,11 @@ the identity's display name in UTF-8 (at most the card's character
 limit, checked as 4 bytes per character before anything is allocated),
 `flags` bit 0 set when a relay URL follows, bits 1 to 7 reserved. The
 Ed25519 signature by `id` covers everything after the magic and before
-the signature itself, the relay fields included, with one exception:
-the signed flags byte is not the one received. `verify_signature`
-rebuilds it from whether a relay URL was parsed, so reserved bits 1 to
-7 are neither signed nor rejected (vauchi/private#949). The QR shows
+the signature itself, the relay fields included. `verify_signature`
+rebuilds the flags byte from whether a relay URL was parsed, and the
+parser MUST refuse a payload with any of bits 1 to 7 set
+(`InvalidQRFormat`), so every accepted flags byte is the signed one
+(`qr_flags_byte_is_signed`, vauchi/private#949). The QR shows
 `https://vauchi.app/x#q=<base64url, no padding>`; the payload rides in
 the fragment, which a browser never sends to the server. A scanner
 MUST also accept the older raw standard-base64 form, MUST refuse a
@@ -119,10 +120,15 @@ than 192 bytes, a magic other than `WBEX`, and any version but 3
 **A2. Expiry.** A QR is valid for 300 s from its timestamp
 (`QR_EXPIRY_SECONDS`); the check is `now > timestamp + 300` with the
 addition checked, so a timestamp near the top of `u64` counts as
-expired (`qr_timestamp_overflow_tests.rs`).
+expired (`qr_timestamp_overflow_tests.rs`). A QR dated more than
+30 s ahead of the scanner's clock (`MAX_CLOCK_DRIFT_SECONDS`) MUST be
+refused (`ClockDrift`): the signer chooses the timestamp, and a future
+one would outlive the 300 s
+(`a_future_dated_exchange_qr_is_refused`, vauchi/private#949).
 
 **A3. Scan** (`handle_process_qr`). The session MUST be in
-`DisplayingQr`. It MUST reject an expired QR (`QRExpired`), a bad
+`DisplayingQr`. It MUST reject a future-dated QR (`ClockDrift`, A2),
+an expired QR (`QRExpired`), a bad
 signature (`InvalidSignature`) and a QR carrying its own identity key
 (`SelfExchange`), in that order, and then record the peer's identity
 key, exchange key, audio challenge, display name and relay URL. A
