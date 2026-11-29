@@ -113,8 +113,9 @@ stores the CEK with the card and encrypts the card under it at rest;
 destroying the CEK erases that card (Keys and Cards, C1). A Kani
 harness proves the decoder never panics and reads each field at its
 offset (`cek_wrapped_payload_decode_never_panics_and_reads_each_field_at_its_offset`),
-for inputs of at most 136 bytes. The decoder accepts bytes trailing
-the `ct_len` ciphertext and ignores them (vauchi/private#949).
+for inputs of at most 136 bytes. The decoder refuses a payload with
+bytes after the `ct_len` ciphertext
+(`trailing_bytes_after_a_cek_ciphertext_are_refused`, vauchi/private#949).
 
 **B5. Inner payload versions.** The first byte of a ratchet plaintext
 routes it:
