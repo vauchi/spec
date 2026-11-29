@@ -15,6 +15,10 @@
 > `3bd09f33c` on 2026-11-18.
 > E3 and E8 describe a proposed version 3 bootstrap extension, checked
 > against Core `709105747` on 2026-11-29. That extension is not released.
+> E1, E4, E9 and the message flow also describe a proposed, unreleased
+> reliability revision: bounded `DAT5` acknowledgements and renewable
+> receipt quiet intervals. Earlier implementations use `DAT4` full
+> bitmaps and fixed receipt lingers.
 > Claims backed: [S6](../claims.md), [S7](../claims.md),
 > [S8](../claims.md), [S18](../claims.md).
 
@@ -884,14 +888,17 @@ the exchange needs no radio and no relay. TapHoverShake adds a shake
 check (E10); it is deferred and not offered (see the mode list above),
 so the app runs this protocol through Hover.
 
+The `DAT5` and receipt-timing changes below are proposed and unreleased.
+They do not establish physical exchange speed or release qualification.
+
 ### Message flow
 
 ```text
 Alice                                                     Bob
   | 1 INI3(sid_A, eph_A, ch_A, name_A[, relay_A])     INI3 for Bob
   | 2 T = HKDF(X25519(eph_A, eph_B), "vauchi-multistage-v1")
-  | 3 DAT4: chunks of C_A = Enc(rk_A, P_A) under T, with an ACK
-  |   of Bob's chunks                                 DAT4 for Bob
+  | 3 DAT5: chunks of C_A = Enc(rk_A, P_A) under T, with an ACK
+  |   page for Bob's chunks                           DAT5 for Bob
   | 4 RVL4(sid_A, rk_A)        Alice holds C_B, Bob acked all of C_A
   | 5 open C_B with rk_B; check ch_B and P_B (E3, E6)
   | 6 CNF5(sid_A, rk_A, tag_CNF)        only after every check passed;
@@ -900,8 +907,9 @@ Alice                                                     Bob
   |   Alice first when she holds Bob and Bob no longer holds her (E8)
   | 8 DON5(sid_A, rk_A, tag_DON)        only after the exchange ended
   |   on Alice's phone; the tag says how (E7)
-  | 9 ended and Bob's DON5 read: BTH5(sid_A, rk_A, tag_DON) for 3 s,
-  |   10 s after a question (E9)
+  | 9 ended and Bob's DON5 read: BTH5(sid_A, rk_A, tag_DON) until
+  |   3 s quiet, 10 s after a question; a valid waiting DON5 renews
+  |   a live window, within the unchanged overall ceiling (E9)
   | 10 reciprocity confirmation (D3)
 ```
 
@@ -923,10 +931,10 @@ Source: `vauchi-core/src/exchange/multistage/` (`session.rs`,
 the eight-character training header of the link trainer, which carries
 the layout and read counts and no secret, and a base45 body, drawn in
 QR alphanumeric mode at error correction L. The prefixes are `INI3`
-(opening), `DAT4` (data), `RVL4` (reveal), `CNF5` (confirm), `DON5`
+(opening), `DAT5` (data), `RVL4` (reveal), `CNF5` (confirm), `DON5`
 (done), `BTH5` (both), `FAI3` (fail) and `SHK3` (shake envelope). A
 frame under a retired prefix (`INI2`, `IN2D`, `DATA`, `VRFY`, `CONF`,
-`RDYY`, `FAIL`, `SHAK`, `CMBO`, `DAT3`, `IN3D`, `FIN3`, `DON3`,
+`RDYY`, `FAIL`, `SHAK`, `CMBO`, `DAT3`, `DAT4`, `IN3D`, `FIN3`, `DON3`,
 `BTH3`, `CNF4`, `DON4`, `BTH4`) changes
 nothing and is reported as coming from an older version: builds on
 either side of a prefix change cannot complete this exchange. A phone
@@ -999,17 +1007,44 @@ known; the confirm (E7) binds it to this session.
 
 **E4. Data.** The commitment ciphertext `C` is cut into chunks, sized
 once from the read rate the peer has reported, so that indices and the
-ACK bitmap stay valid for the whole transfer. A `DAT4` frame carries
-the session id, the chunk index and total, the sender's ACK bitmap of
+ACK page indexes stay valid for the whole transfer. A `DAT5` frame carries
+the session id, the chunk index and total, an optional ACK page for
 the peer's chunks, a CRC-16 and the chunk sealed with
 ChaCha20-Poly1305 under `T`, a random 12-byte nonce and the associated
-data `"vauchi-multistage-data-v4" || sid || index_le16 || total_le16
-|| ack`, so an ACK is authenticated with the chunk it travels with. A
-`DAT4` from a session other than the bound peer's, or whose total is
+data `"vauchi-multistage-data-v5" || sid || index_le16 || total_le16
+|| ack_page`, so the page index and bits are authenticated with the
+chunk they travel with. A `DAT5` from a session other than the bound peer's, or whose total is
 zero, whose index is not below its total, or whose total differs from
 that of the first chunk that opened, is dropped before the phone keeps
 anything of it. A chunk that does not open is dropped and counted, and
 the phone sets up its receive buffers only once a chunk has opened.
+
+The positional layout is
+`DAT5<header:8><sid:24><idx:4>/<total:4><ack_len:2><ack:0-or-5><crc:3><payload>`.
+Index and total are zero-padded decimal; `ack_len` is a two-digit base45
+character count. Binary fields use base45, including the big-endian
+two-byte CRC.
+
+The ACK field is empty until the sender receives DATA, or exactly three
+bytes: `page_index_le16 || mask8`. The page index addresses a byte in
+the reader's outbound-chunk bitmap; bit zero acknowledges chunk
+`8 * page_index`, through bit seven for chunk `8 * page_index + 7`.
+The page occupies five base45 characters, independent of card size.
+The encoded-length field MUST be zero or five; a decoded nonempty page
+MUST contain exactly three bytes. A page index outside the reader's
+bitmap, or nonzero bits beyond its last chunk, MUST be rejected without
+changing acknowledged chunks or receive buffers.
+
+Only after the chunk authenticates may the reader OR the page into its
+cumulative peer ACK. Unmentioned bits and pages MUST remain unchanged;
+an empty page, reordered pages and replayed pages cannot erase progress
+or count the same receipt twice. Each sender cycles all pages of its
+receive bitmap with an independent cursor that advances on DATA
+emission, including duplicate-chunk ACK carriers and DATA interleaved
+during reveal. The cursor MUST NOT depend on the outbound chunk index
+or the overall display cycle. Rebinding to a new peer resets both
+cumulative acknowledgements and the page cursor. There is no fallback
+to the retired full-bitmap format.
 
 **E5. Reveal.** `RVL4` is the session id and the reveal key. A phone
 shows it once it holds every chunk of the peer and the peer has
@@ -1127,14 +1162,21 @@ exchange ended on its peer: under `DON-SV-H`, `DON-SV-N` or `DON-RECO`
 the peer holds this phone as a contact; under `DON-KP-H` or `DON-KP-N`
 the peer's contacts are as they were. A phone that ended, saved or
 kept, and read its peer's done shows `BTH5`, the
-done frame's layout and its own done tag under its own prefix, for 3
-seconds, or 10 seconds when one of the two phones asked its person
+done frame's layout and its own done tag under its own prefix, until 3
+seconds of silence, or 10 seconds when one of the two phones asked its person
 whether to reconnect, because that phone starts its camera again on the
-answer; an ended phone that reads its peer's `BTH5` and verifies its
+answer. The first `BTH5` latches that deadline. A same-session `DON5`
+whose tag verifies and which arrives strictly before that deadline
+renews the quiet interval using the linger known before applying the
+new statement. An expired window MUST NOT revive, including through a
+changed authenticated statement. The deadline is compared directly,
+not recomputed from later statements; `CNF5`, foreign frames and invalid
+tags do not renew it. An ended phone that reads its peer's `BTH5` and verifies its
 tag stops at once and knows how its peer ended, though it may never
 have read a `DON5`. A phone that has not ended neither shows nor obeys
 `BTH5`, and a `BTH5` whose tag does not verify is ignored. Without
-either, a finalized phone keeps showing its frame for 60 seconds; while
+either, a finalized phone keeps showing its frame for 60 seconds; repeated
+valid `DON5` frames do not extend this overall ceiling. While
 it asks its person, or waits for a peer that is asking, the limit is
 150 seconds (`DECISION_CEILING`), and its ending starts the 60 seconds
 again.
