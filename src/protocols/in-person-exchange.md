@@ -13,6 +13,8 @@
 > of Hover and TapHoverShake (section E). Section D is the reciprocity
 > confirmation they end with. Section E checked against `vauchi/core`
 > `3bd09f33c` on 2026-11-18.
+> E3 and E8 describe a proposed version 3 bootstrap extension, checked
+> against Core `709105747` on 2026-11-29. That extension is not released.
 > Claims backed: [S6](../claims.md), [S7](../claims.md),
 > [S8](../claims.md), [S18](../claims.md).
 
@@ -903,8 +905,10 @@ Alice                                                     Bob
   | 10 reciprocity confirmation (D3)
 ```
 
-`P = 0x02 || id || sig || card`: the sender's identity key, its
-signature over this session (E3) and its card.
+`P = 0x03 || id || sig || len32_be(registry) || registry || card || D`:
+the sender's identity key, its signature over this session, optional
+registry, sanitized card, and a device proof `D` when the registry is
+present (E3).
 
 ### Normative operations
 
@@ -949,21 +953,46 @@ A non-contributory X25519 result fails the session (`handle_init`).
 **E3. Payload** (`payload.rs`).
 
 ```text
-P   = 0x02 || id(32) || sig(64) || card_json
-sig = Ed25519_id("vauchi-multistage-payload-v2" || sid || eph || id
-                 || len16_be(relay) || relay || card_json)
+B   = len32_be(registry_json) || registry_json || card_json
+M   = "vauchi-multistage-payload-v3" || sid || eph || id
+      || len16_be(relay) || relay || B
+sig = Ed25519_id(M)
+D   = Ed25519_device("vauchi-multistage-device-payload-v3" || sig || M)
+P   = 0x03 || id(32) || sig(64) || B || D
 ```
 
 `sid`, `eph` and `relay` are the sender's own, as its `INI3` shows
 them; `card_json` is its contact card. The identity signs inside the
 session constructor and its key is not kept (`for_identity`). A
-receiver MUST check, in this order: version 2; at least 97 bytes; a
+receiver MUST check, in this order: version 3; at least 101 bytes; a
+registry length of at most 8192 bytes, contained in the payload; and a
 card of at most 65536 bytes (`MAX_CARD_SIZE_BYTES`), before the
 signature is checked; the signature, under the identity key the
 payload carries, over the peer's session id, ephemeral and relay URL
 as its `INI3` showed them; an identity that is not its own, so two
 devices of one identity do not exchange; and a card that parses, has
-at most 200 fields and whose every field validates. A failure fails
+at most 200 fields and whose every field validates. A nonempty registry
+MUST parse within the registry's device and signature bounds, verify
+under the payload's identity key and an active device's signing key,
+have unique device IDs, and name a usable signing key for every active
+device. The active signer MUST advertise a cohort. Any advertised cohort
+MUST have a positive per-device capability revision. The verified
+registry's active signer MUST also verify the 64-byte proof `D` over this
+exchange's identity signature and exact transcript `M`. A previously
+signed registry without possession of that device's key cannot supply
+this proof. Authentication of registry membership does not establish
+every device's delivery readiness. Other active devices MAY have no
+assignment or a signed withdrawal. Their metadata MUST remain unchanged;
+delivery to each such device MUST wait for its valid authenticated
+assignment. A receiver MUST NOT infer an assignment or use a mailbox
+fallback for it. The registry supplies persistent device exchange keys
+and signed cohort assignments for ready directions; the initial NFC/BLE introduction
+packet does not supply those values. A zero registry length carries no
+bootstrap and omits `D`: it MUST NOT authorize cohort delivery or a
+mailbox fallback. Outbound cards MUST strip private field notes and local
+visibility and audience metadata before signing; the local card is kept.
+Version 2 is rejected; pre-alpha profiles require no compatibility path.
+A failure fails
 the session, and no confirm leaves the phone. The signature covers the
 sender's side only, because a payload is committed before its peer is
 known; the confirm (E7) binds it to this session.
@@ -1052,6 +1081,17 @@ the peer's verified done tag has been read, in `DON5` or `BTH5`
 (`save_exchanged_contact_before_peer_saved`, then
 `save_exchanged_contact`); until then it gets the new card, keeps its
 old key and goes on waiting.
+
+For the proposed cohort-enabled profile, the verified registry and device
+signing-key pins MUST be saved in the same transaction as the exchanged
+contact and ratchet. A failure MUST leave the prior contact, keys and
+bootstrap metadata unchanged and MUST NOT emit a successful save
+confirmation. Repeated exchanges MUST retain those pins and reject older
+registry versions. An incoming device's capability revision MUST NOT be
+lower than its entry in the currently held active registry. This check
+does not retain historical capability revisions after removal of an
+entry. An unannounced sibling's metadata is retained without making that
+sibling ready for delivery, as required by E3.
 
 What a repeat exchange does follows from the two statements of E7
 (`multi_stage_reconnect.rs`):
