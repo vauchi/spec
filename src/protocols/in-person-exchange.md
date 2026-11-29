@@ -491,9 +491,12 @@ KeyOffer's `x_S` (`ExchangeKeyMismatch`) before completion.
 
 **B9. Initiator on the reveal** (`complete_exchange`). The 32-byte
 reveal MUST equal the commitment received in the KeyAck; the
-initiator then completes with the card it decrypted in B7. The check
-runs only when the reveal is non-empty: `complete_exchange` with an
-empty reveal skips it and completes (vauchi/private#949).
+initiator then completes with the card it decrypted in B7. An
+initiator MUST refuse to complete without the reveal
+(`BleCommitmentMismatch`); only the responder, which checked the
+initiator's commitment in B8, completes with an empty one
+(`an_empty_ble_reveal_fails_the_commitment_check`,
+vauchi/private#949).
 
 **B10. Commitments.** The responder commits to its encrypted card in
 the KeyAck, before the initiator has sent anything encrypted. The

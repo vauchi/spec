@@ -267,8 +267,9 @@ Source: `vauchi-core/src/identity/mod.rs` (v2),
 `api/vauchi/full_backup.rs`.
 
 **D1. Identity backup, v2** (`Identity::export_backup`). The password
-MUST pass the strength check (score 3 of 4, at least 8 bytes of
-UTF-8, not 8 characters, `identity/password.rs`). Then
+MUST pass the strength check (score 3 of 4, at least 8 characters,
+counted as Unicode scalar values and not as bytes,
+`identity/password.rs`, `password_length_counts_characters`). Then
 
 ```text
 0x02 || salt(16) || Enc(K2, name_len LE u32 || name || seed(32)
