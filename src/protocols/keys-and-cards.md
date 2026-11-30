@@ -178,10 +178,12 @@ The nonce is random per call from the OS CSPRNG; the 192-bit nonce is
 why XChaCha20 and not AES-GCM. `decrypt` MUST refuse tag `0x03` and
 `decrypt_with_ad` MUST refuse tag `0x02`, so a ciphertext never
 authenticates without the associated data it was made with. The tag
-byte itself is not part of the associated data, so this holds for the
-byte and not for the ciphertext: a `0x03` ciphertext made with empty
-associated data, re-tagged `0x02`, opens under `decrypt`. That is a
-defect, vauchi/private#949. A degenerate key MUST be refused
+byte itself is not part of the associated data. It is bound by a
+rule: `encrypt_with_ad` and `decrypt_with_ad` MUST refuse empty
+associated data, so a ciphertext re-tagged `0x02` or `0x03` cannot
+authenticate (`aead_tag_byte_is_bound_in_the_ad`, vauchi/private#949).
+The rule covers these two tags; a third would need the byte inside
+the associated data. A degenerate key MUST be refused
 (`SymmetricKey::try_from_bytes`); the only degenerate key is the
 all-zero one, and `from_bytes_unchecked`, used for keys read back from
 storage, skips the check. AES-GCM paths were removed; nothing accepts
