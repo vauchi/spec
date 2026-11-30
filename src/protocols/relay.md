@@ -89,10 +89,18 @@ version 0. The relay answers `426 upgrade_required` below its minimum
 version once the grace period is over, adds `X-Min-Version` and
 `X-Warn-Version` to every response it lets through, and adds
 `X-Upgrade-Deadline` only during the grace period
-(`version_policy.rs`, 14 days by default). Over OHTTP the outer relay
-forwards no client header, so the gateway always sees version 0: a
-minimum above 0 refuses every encapsulated request once its grace
-period ends (vauchi/private#945).
+(`version_policy.rs`, 14 days by default). A refusal also carries
+`X-Min-Version`. Over OHTTP the outer relay forwards no client header,
+so the header check does not apply to `/v2/ohttp`,
+`/v2/ohttp-key-signed` or `/v2/ohttp-anchor-rollover`: a client MAY
+state `compat_version` inside the inner request (absent counts as 0),
+and below the minimum once the grace period is over the gateway
+answers, sealed and padded like any other answer,
+`{ status: "error", error: "upgrade_required", min_version }` and
+runs no action
+(`an_outdated_client_is_told_to_upgrade_inside_the_ohttp_answer`,
+vauchi/private#107). The warning version and the deadline are not
+carried inside OHTTP.
 
 **A2. Send** (`handle_send_logic`). Body `{ recipient_id, ciphertext,
 origin_hint? }`. The relay MUST refuse when the per-mailbox rate
@@ -374,8 +382,8 @@ failed refetch while the gateway still holds its window.
 The statuses below are those of the plain `/v2/*` routes. Over OHTTP
 every handler error, including a wrong inner version, is an
 encapsulated `200` whose JSON is `{ status: "error", error }`; any
-non-2xx from the gateway (a `426`, a failed decapsulation or unpad,
-bad inner JSON) reaches the client as a `502` from the outer relay.
+non-2xx from the gateway (a failed decapsulation or unpad, bad inner
+JSON) reaches the client as a `502` from the outer relay.
 
 - Rate limit or quota: `429` with `Retry-After`; the client retries
   later and its update stays pending.
@@ -389,8 +397,9 @@ bad inner JSON) reaches the client as a `502` from the outer relay.
   closed.
 - Outer relay down or the delayed answer lost: the request is
   re-posted; no mail is lost.
-- Client below the minimum protocol version after the grace period:
-  `426`.
+- Client below the minimum compatibility version after the grace
+  period: `426` on the plain routes; over OHTTP an encapsulated
+  `upgrade_required` error naming the minimum.
 
 ## Security considerations
 
