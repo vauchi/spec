@@ -255,7 +255,6 @@ cycle plus yesterday and today. Registering is local: the
 registration and learns tokens only from `/v2/fetch`. The tokens of
 each day epoch form their own list, padded to a multiple of 256 with
 random tokens and shuffled (`padded_registration_batches`,
-`registration_batches` in `receive_context.rs`,
 `batch_register_tokens_with_device_sync`), and fetched in requests of
 at most 100 tokens (`MAX_FETCH_TOKENS`); a request never spans two
 lists (`fetch_chunks`, core!2060).
