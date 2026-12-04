@@ -483,18 +483,19 @@ guardian backup's derivation is not in the vectors yet.
 
 ```text
 Existing device (host)                                   New device (joiner)
-  | QR = "WBDL" || 0x01 || id || lk(32) || t(8) || sig_id
+  | QR = "WBDL" || 0x02 || id || lk(32) || t(8) || sig_id
   |---------------------------------- (camera) ------------------------>|
   |                                              verify sig; refuse if t + 300 < now
-  |<--- Enc(lk, name_len || name || nonce(32) || t_req) ---------------|  via relay slots
+  |<--- Enc(lk, 0x02 || name_len || name || nonce(32) || dk(32) || t_req) --|  via relay slots
   | code = f(lk, nonce)                                code = f(lk, nonce)
   | user compares the two codes and the fingerprint, confirms on the host
-  |---- Enc(lk, seed || display name || index || registry || sync JSON) ->|
+  |---- Enc(lk, 0x02 || seed || display name || n(16) || registry || sync JSON) ->|
   |                                              pk(seed) == id ? adopt : refuse
 ```
 
 `lk` is the link key, `t` the QR timestamp, `sig_id` the identity's
-signature over `0x01 || id || lk || t`.
+signature over `0x02 || id || lk || t`, `dk` the new device's signing
+key (E2) and `n` its device number (E4).
 
 ### Normative operations
 
@@ -504,20 +505,25 @@ Source: `vauchi-core/src/exchange/device_link/` (`qr.rs`, `request.rs`,
 `vauchi-app/src/orchestrator/device_link_*`.
 
 **E1. Link QR** (`DeviceLinkQR::generate`). 141 bytes, standard
-base64: magic `WBDL`, version 1, the identity key, a fresh random
+base64: magic `WBDL`, version 2, the identity key, a fresh random
 32-byte link key, the timestamp, and the identity's signature over the
 four fields after the magic. A parser MUST verify the signature and
-refuse any other version; the QR expires 300 s after its timestamp
+refuse any other version (`a_version_1_link_qr_is_refused_as_another_version`)
+and any other length (`trailing_bytes_after_a_device_link_qr_are_refused`);
+the QR expires 300 s after its timestamp
 (`LINK_QR_EXPIRY_SECONDS`, ADR-035), checked with a checked addition.
-The parser reads the first 141 bytes (`split_first_chunk::<141>`) and
-ignores any that follow, a defect, vauchi/private#949.
 Off camera, the same payload travels as a join invitation URL with the
 relay's broker code (`invitation.rs`); the trust argument then rests on
 whatever channel carried the URL.
 
-**E2. Request** (`DeviceLinkRequest`). `name_len LE u32 || name ||
-nonce(32) || timestamp LE u64`, encrypted with tag `0x02` under the
-link key. The host MUST refuse an empty name and a name an active
+**E2. Request** (`DeviceLinkRequest`). `0x02 || name_len LE u32 ||
+name || nonce(32) || dk(32) || timestamp LE u64`, encrypted with tag
+`0x02` under the link key, where `dk` is the public half of the signing
+key the new device generated for itself (ADR-079). Another version, and
+a request cut short or followed by more bytes, are refused
+(`a_link_request_of_another_version_is_refused`,
+`a_link_request_cut_short_or_followed_by_more_bytes_is_refused`).
+The host MUST refuse an empty name and a name an active
 device already has (`SelfLinkingNotAllowed`, a name-based stand-in for
 a device-id check the request does not carry).
 
@@ -537,10 +543,18 @@ old (`validate_proximity_proof`, constant-time compare;
 `now.saturating_sub(confirmed_at)`, so a `confirmed_at` in the future
 counts as zero seconds old and passes, a defect, vauchi/private#949.
 
-**E4. Response** (`DeviceLinkResponse`). The master seed, display
-name, the index the host assigned (A4's next index), the updated
-signed registry and a JSON sync payload, encrypted under the link
-key. The payload (`sync/device_sync/payload.rs`) carries the contacts
+**E4. Response** (`DeviceLinkResponse`). `0x02 || seed(32) ||
+name_len LE u32 || name || n(16) || registry_len LE u32 || registry ||
+sync_len LE u32 || sync`: the master seed, display name, the device
+number the host assigned, the updated signed registry and a JSON sync
+payload, encrypted under the link key. `n` holds the number as D1's
+does, 4 little-endian bytes then 12 zero bytes
+(`a_link_response_carries_its_version_then_the_number_in_16_bytes`);
+any other `n` is refused as `UnsupportedDeviceNumber`
+(`a_link_response_whose_number_needs_more_than_32_bits_is_refused`),
+and so are another version and a response cut short or followed by
+more bytes (`a_link_response_of_another_version_is_refused`,
+`a_link_response_cut_short_or_followed_by_more_bytes_is_refused`). The payload (`sync/device_sync/payload.rs`) carries the contacts
 with their shared keys and visibility rules, the imported contacts,
 the own card, tags, groups, places, exchange locations, the contacts'
 device registries and activations; it carries no ratchet states. A refusal (`Declined`, `ConfirmationTimedOut`, `DeviceNameTaken`,
