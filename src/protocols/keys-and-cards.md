@@ -393,8 +393,7 @@ same time whichever payload opens or neither, and every failure,
 including a payload taken from another file, is `DecryptionFailed`
 (`payloads_from_another_file_do_not_open_under_this_header`). A
 reader cannot check the payload it does not open. A reader from
-before v7 refuses the file
-(`full_backup_state_old_reader_rejects_richer_password_backup`);
+before v7 refuses the file;
 limits and validation are D3's.
 
 **D5. Guardian backup, v5** (`export_guardian_backup`). The v3
@@ -442,15 +441,13 @@ key is held to the same password as the identity-only one.
   `backup_debug_output_carries_no_secrets_or_contact_data`, vectors
   entries `backup` (v3), `backup_v6` and `backup_v7`. The v7 header,
   file id included, is authenticated
-  (`backup_v7_vector_opens_its_real_payload_under_its_header_only`,
-  `backup_v7_vector_imports_with_production_argon2id_and_refuses_a_wrong_password`).
+  (`backup_v7_vector_opens_its_real_payload_under_its_header_only`).
   The v6 header is
   authenticated, so a changed salt or version fails the tag
   (`full_backup_validation_authenticates_header_and_ciphertext`,
   `backup_v6_vector_decrypts_under_its_header_and_not_under_a_changed_one`),
   and the v6 vector is imported through `import_full_backup` with the
-  production Argon2id parameters
-  (`backup_v6_vector_imports_with_production_argon2id_and_refuses_a_wrong_password`).
+  production Argon2id parameters.
 - A full backup contains every contact's shared key and card. Its
   strength against guessing is the password through Argon2id (B3),
   held to the strength check of D1 like the v2 export (D6).

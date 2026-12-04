@@ -33,8 +33,7 @@ file the app wrote before v7, kept as recorded: the authenticated
 file the app writes today: the authenticated `0x07 || file_id ||
 salt_0 || salt_1` header, the slot the password opens, its Argon2id
 base key, the `vauchi-backup-v7-payload` key and a complete file;
-`backup_v7_vector_opens_its_real_payload_under_its_header_only` and
-`backup_v7_vector_imports_with_production_argon2id_and_refuses_a_wrong_password`),
+`backup_v7_vector_opens_its_real_payload_under_its_header_only`),
 `qr_symmetric` and `link_exchange` (below), and `recovery_proof` (the
 stored recovery proof of Social Recovery B3: fixed old, new and helper
 seeds, the sealing key `HKDF(old_pk, "Vauchi_RecoveryProof_v3")`, the
@@ -43,8 +42,7 @@ plain postcard and the sealed bytes;
 it under the old key, by hand from the recorded key, and not under
 another). The v6 entry is produced with the production Argon2id
 parameters; the test that imports it through the app's own function
-runs only in builds that carry them
-(`backup_v6_vector_imports_with_production_argon2id_and_refuses_a_wrong_password`),
+runs only in builds that carry them,
 while the test that opens it from the recorded base key and checks
 that a changed header fails the tag runs in every build
 (`backup_v6_vector_decrypts_under_its_header_and_not_under_a_changed_one`).
