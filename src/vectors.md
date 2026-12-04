@@ -7,7 +7,7 @@
 Known-answer values produced by the shipped functions in `vauchi-core`
 and verified by its test suite: the `identity` to `backup_v6`
 entries by `vauchi-core/tests/it/protocol_test_vectors_tests.rs`,
-`backup_v7` by `protocol_test_vectors_backup_v7_tests.rs`, the two
+`backup_v7` and `backup_v8` by `protocol_test_vectors_backup_v7_tests.rs`, the two
 exchange entries by `protocol_exchange_vectors_tests.rs`. Core's
 `test:core` job runs all three files; its `test:vectors` job, which
 adds production Argon2id, filters on `protocol_test_vectors` and so
@@ -30,22 +30,32 @@ tokens), `backup` (a legacy v3 file and its key), `backup_v6` (the
 file the app wrote before v7, kept as recorded: the authenticated
 `0x06 || salt` header, the Argon2id base key, the
 `vauchi-backup-v6-state` key and a complete file), `backup_v7` (the
-file the app writes today: the authenticated `0x07 || file_id ||
-salt_0 || salt_1` header, the slot the password opens, its Argon2id
-base key, the `vauchi-backup-v7-payload` key and a complete file;
-`backup_v7_vector_opens_its_real_payload_under_its_header_only`),
+file the app wrote before version 8, kept as recorded: the
+authenticated `0x07 || file_id || salt_0 || salt_1` header, the slot
+the password opens, its Argon2id base key, the
+`vauchi-backup-v7-payload` key and a complete file), `backup_v8` (the
+file the app writes today: the same layout under `0x08`, the
+`vauchi-backup-v7-payload` key, and an identity section naming the
+device by `device_number` in hex;
+`backup_v8_vector_opens_its_real_payload_under_its_header_only` and
+`backup_v8_vector_imports_with_production_argon2id_and_refuses_a_wrong_password`),
 `qr_symmetric` and `link_exchange` (below), and `recovery_proof` (the
 stored recovery proof of Social Recovery B3: fixed old, new and helper
 seeds, the sealing key `HKDF(old_pk, "Vauchi_RecoveryProof_v3")`, the
 plain postcard and the sealed bytes;
 `recovery_proof_vector_opens_under_its_old_key_and_not_another` opens
 it under the old key, by hand from the recorded key, and not under
-another). The v6 entry is produced with the production Argon2id
-parameters; the test that imports it through the app's own function
-runs only in builds that carry them,
-while the test that opens it from the recorded base key and checks
-that a changed header fails the tag runs in every build
+another). The `backup`, `backup_v6` and `backup_v7` files stay as
+recorded inputs the importer must refuse before the password hash
+(`the_recorded_version_3_file_is_refused_before_the_password_hash`,
+`the_recorded_version_6_file_is_refused_before_the_password_hash`,
+`the_recorded_version_7_file_is_refused_before_the_password_hash`);
+the v6 file still opens from its recorded base key and fails the tag
+under a changed header
 (`backup_v6_vector_decrypts_under_its_header_and_not_under_a_changed_one`).
+The `backup_v8` entry is produced with the production Argon2id
+parameters, and the test that imports it through the app's own
+function runs only in builds that carry them.
 
 Two entries cover an exchange end to end. `qr_symmetric` is the
 mutual QR exchange of In-Person Exchange A4 and A5: two identities

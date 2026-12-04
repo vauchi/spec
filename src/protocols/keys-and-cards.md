@@ -263,26 +263,29 @@ never stored: they exist only derived from the SMK in memory.
 
 ## D. Backups
 
-Source: `vauchi-core/src/identity/mod.rs` (v2),
-`backup/full_backup.rs` (v3 and v5), `backup/snapshot/` (v6, v7),
+Source: `vauchi-core/src/identity/mod.rs` (version 4),
+`backup/full_backup.rs` (version 9), `backup/snapshot/` (version 8),
 `backup/contact_backup.rs`, `backup/key_shard.rs`,
 `api/vauchi/full_backup.rs`.
 
-**D1. Identity backup, v2** (`Identity::export_backup`). The password
+**D1. Identity backup, version 4** (`Identity::export_backup`). The password
 MUST pass the strength check (score 3 of 4, at least 8 characters,
 counted as Unicode scalar values and not as bytes,
 `identity/password.rs`, `password_length_counts_characters`). Then
 
 ```text
-0x02 || salt(16) || Enc(K2, name_len LE u32 || name || seed(32)
-                            || device_index LE u32 || device_name_len LE u32 || device_name)
-K2 = Argon2id(password, salt)
+0x04 || salt(16) || Enc(K4, name_len LE u32 || name || seed(32)
+                            || n(16) || device_name_len LE u32 || device_name)
+K4 = Argon2id(password, salt)
 ```
 
-Import accepts version `0x02` only and parses the plaintext with
-declared lengths that must fit (`a_plaintext_whose_lengths_overrun_it_is_refused`).
-Bytes after the device name are not refused: `parse_backup_plaintext`
-never checks that it reached the end, a defect, vauchi/private#949.
+`n` holds the device index as 4 little-endian bytes, then 12 zero
+bytes (`an_identity_backup_leads_with_version_4_and_holds_a_16_byte_number`).
+Import accepts version `0x04` only and parses the plaintext with
+declared lengths that must fit (`a_plaintext_whose_lengths_overrun_it_is_refused`);
+versions 2 and 3, an `n` that does not end in 12 zero bytes and a
+byte after the device name are refused
+(`an_identity_backup_of_another_shape_is_refused`).
 The app's restore (`import_backup`) does not keep the backup's device
 index: it registers the install as a new device as a full backup
 restore does (D4), with a random index in the upper half of the `u32`
@@ -295,7 +298,7 @@ Exchange B12), so the restored install cannot resume it by meeting it
 again (vauchi/private#1285). A social-recovery restore takes a new index too
 (Social Recovery A11, planned).
 
-**D2. Full backup, v3** (legacy, still imported). `0x03 || salt(16) ||
+**D2. Full backup, v3** (legacy, no longer read). `0x03 || salt(16) ||
 Enc(K3, zlib(JSON))` with
 
 ```text
@@ -307,10 +310,12 @@ JSON = { version: 3, created_at, sections: { identity: { display_name,
 
 Each contact entry carries its card JSON and, for an exchanged
 contact, its identity key, its **shared key** and its visibility rules
-(`ContactBackupEntry`); all of it is inside the ciphertext. The
-plaintext MUST start with the zlib magic `0x78` on import.
+(`ContactBackupEntry`); all of it is inside the ciphertext. A reader
+refuses the file before the password hash
+(`the_recorded_version_3_file_is_refused_before_the_password_hash`);
+the guardian backup (D5) keeps this envelope.
 
-**D3. Full backup, v6** (written until v7, still imported). The
+**D3. Full backup, v6** (written until v7, no longer read). The
 header is in the clear and authenticated:
 
 ```text
@@ -323,21 +328,22 @@ The snapshot is `{ version: 6, created_at, identity, own_card,
 contacts, groups, overrides }`: the v3 contact entries plus each
 contact's hidden, blocked, favourite, archived, ignored and
 relationship state (transport, proximity, trust metrics, reciprocity),
-the groups, and the per-contact field overrides. A reader dispatches
-on the version byte: 7 to D4, 6 to D3, anything else to the v3
-importer, which rejects anything but 3.
+the groups, and the per-contact field overrides. A reader opens
+version 8 only (D4) and refuses any other version byte, 7, 6 and 3
+included, before the password hash
+(`the_recorded_version_6_file_is_refused_before_the_password_hash`).
 The file is at most 32 MiB and decompresses to at most 64 MiB; the
 whole snapshot is validated (names, field counts, avatar bytes and
 dimensions, unique ids) before any write, and the restore is one
 transaction on a fresh installation only
 (`full_backup_validation_rejects_invalid_state_before_mutation`).
 
-**D4. Full backup, v7** (what `Vauchi::export_full_backup` writes
-today; ADR-080 point 7). Two payloads of one size behind a clear,
-authenticated header:
+**D4. Full backup, version 8** (what `Vauchi::export_full_backup`
+writes today; ADR-080 point 7). Two payloads of one size behind a
+clear, authenticated header, as version 7 wrote them:
 
 ```text
-header  = 0x07 || file_id(16) || salt_0(16) || salt_1(16)
+header  = 0x08 || file_id(16) || salt_0(16) || salt_1(16)
 file    = header || P_0 || P_1, with |P_0| = |P_1|
 P_i     = AEAD_0x03(K_i, frame_i; AD = header)
 K_i     = HKDF-expand(HKDF-extract(none, Argon2id(password_i, salt_i)), "vauchi-backup-v7-payload", 32)
@@ -347,7 +353,10 @@ bucket  = 4096, 8192, ... doubling; past the last power of two that
           fits twice in the 32 MiB file: (32 MiB - 49) / 2 - 41
 ```
 
-The snapshot is D3's with `version: 7`. Exported from the real
+The snapshot is D3's with `version: 8`, its identity section naming
+the device by `device_number`, D1's 16-byte `n` as 32 lower-case hex
+digits, in place of `device_index`; another shape is refused
+(`a_number_field_of_another_shape_is_refused`). Exported from the real
 profile of an install with an app password, it also carries `duress`:
 the mask profile's rows re-encrypted under a fresh transfer key with
 that key, the app password's hash and salt, and the duress PIN's when
@@ -392,18 +401,20 @@ reader derives both `K_i` before trying either, so a restore takes the
 same time whichever payload opens or neither, and every failure,
 including a payload taken from another file, is `DecryptionFailed`
 (`payloads_from_another_file_do_not_open_under_this_header`). A
-reader cannot check the payload it does not open. A reader from
-before v7 refuses the file;
+reader cannot check the payload it does not open. A version 7 file is
+refused before the password hash
+(`the_recorded_version_7_file_is_refused_before_the_password_hash`);
 limits and validation are D3's.
 
-**D5. Guardian backup, v5** (`export_guardian_backup`). The v3
-`FullBackupEnvelope` of D2 (with `version: 5`), not the v6 snapshot,
+**D5. Guardian backup, version 9** (`export_guardian_backup`). The v3
+`FullBackupEnvelope` of D2 (with `version: 9` and D4's `device_number`
+in its identity section), not the version 8 snapshot,
 encrypted under a random 32-byte backup key `B`, which is
 split among guardians by Shamir's secret sharing (`key_shard.rs`, see
 [Social Recovery](social-recovery.md)):
 
 ```text
-prefix = 0x05 || threshold(1) || count(1) || ceremony_id(16) || salt(16)
+prefix = 0x09 || threshold(1) || count(1) || ceremony_id(16) || salt(16)
 conf   = HMAC-SHA256(HKDF(salt, B, "vauchi-backup-v5-key-confirmation-key"),
                      "vauchi-backup-v5-key-confirmation" || prefix)[0..16]
 header = prefix || conf
@@ -411,10 +422,12 @@ file   = header || AEAD_0x03(HKDF(salt, B, "vauchi-backup-v5-guardian"), zlib(JS
 ```
 
 `conf` lets a holder check a reconstructed key against the file before
-decrypting (`guardian_backup_key_matches`, constant time).
+decrypting (`guardian_backup_key_matches`, constant time). The key
+labels keep their `v5` names; a file of version 5 is refused
+(`a_guardian_backup_of_version_5_is_refused`).
 
 **D6. What the app offers.** The backup wizard's default level is
-*Full*; *Identity only* (v2) is the opt-in
+*Full*; *Identity only* (version 4) is the opt-in
 (`vauchi-app/src/ui/backup_recovery/`; ADR-058 amendment 2026-10-28,
 Option D). Both exports run the password strength check of D1:
 `export_full_backup` has run it since `5101a890c`
@@ -434,33 +447,33 @@ key is held to the same password as the identity-only one.
 ### Security considerations
 
 - **A backup without its password reveals nothing** beyond its version
-  byte, salts, file id and length (for v7, the bucket), claim
+  byte, salts, file id and length (for version 8, the bucket), claim
   [S13](../claims.md):
   `v2_backup_encrypts_the_seed_and_leaks_no_key_material`,
   `test_v2_wrong_password`,
   `backup_debug_output_carries_no_secrets_or_contact_data`, vectors
-  entries `backup` (v3), `backup_v6` and `backup_v7`. The v7 header,
-  file id included, is authenticated
-  (`backup_v7_vector_opens_its_real_payload_under_its_header_only`).
-  The v6 header is
-  authenticated, so a changed salt or version fails the tag
-  (`full_backup_validation_authenticates_header_and_ciphertext`,
-  `backup_v6_vector_decrypts_under_its_header_and_not_under_a_changed_one`),
-  and the v6 vector is imported through `import_full_backup` with the
-  production Argon2id parameters.
+  entry `backup_v8`. The version 8 header, file id included, is
+  authenticated: a payload opens under its own header only, and a file
+  with a changed header byte is refused
+  (`backup_v8_vector_opens_its_real_payload_under_its_header_only`,
+  `full_backup_validation_authenticates_header_and_ciphertext`), and
+  the version 8 vector is imported through `import_full_backup` with
+  the production Argon2id parameters and refused under a wrong password
+  (`backup_v8_vector_imports_with_production_argon2id_and_refuses_a_wrong_password`).
 - A full backup contains every contact's shared key and card. Its
   strength against guessing is the password through Argon2id (B3),
-  held to the strength check of D1 like the v2 export (D6).
+  held to the strength check of D1 like the identity-only export (D6).
 - The backup is the seed: see A's note on clones.
 
 ### Vectors
 
-`identity` (A2, A3 for index 0), `backup` (D2's key derivation and a
-complete v3 file), `backup_v6` (D3's header, base key, final key
-and a complete file) and `backup_v7` (D4's header, the slot the
-password opens, its base key and payload key, and a complete file) in
-[Test Vectors](../vectors.md). The v5
-derivation is not in the vectors yet.
+`identity` (A2, A3 for index 0) and `backup_v8` (D4's header, the
+slot the password opens, its base key and payload key, and a complete
+file) in [Test Vectors](../vectors.md). `backup` (D2's key derivation
+and a complete v3 file), `backup_v6` (D3's header, base key, final key
+and a complete file) and `backup_v7` (D4's layout under version 7) stay
+as recorded inputs a reader must refuse before the password hash. The
+guardian backup's derivation is not in the vectors yet.
 
 ---
 

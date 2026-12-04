@@ -53,7 +53,7 @@ stores the pieces can read none of them.
 
 ```text
 Owner                                   Guardian G_i                 Relay
-  | B = random 32 B; file = v5 backup under B (Keys and Cards, D5)
+  | B = random 32 B; file = version 9 backup under B (Keys and Cards, D5)
   | shares = Shamir(B, t, n); share_i sealed to G_i's X25519 key
   |-- sealed share_i (in person or any channel) -->|
   | token_i = sign_owner("vauchi-recovery-guardian-v1" || owner || G_i || created_at)
@@ -76,7 +76,7 @@ Source: `vauchi-core/src/crypto/shamir.rs`, `backup/key_shard.rs`,
 `handler/verify.rs`.
 
 **A1. Split** (`split_backup_key`, `shamir::split`). The backup key `B`
-of a v5 file is split by Shamir's secret sharing over GF(256) with the
+of a guardian backup is split by Shamir's secret sharing over GF(256) with the
 AES polynomial `0x11b`: the secret is the constant term of a random
 polynomial of degree `t - 1`, share `i` is its value at `x = i`, `i`
 from 1 to `n`. Limits: `2 ≤ t ≤ n`, `3 ≤ n ≤ 9` (`KeyShardConfig`).
@@ -120,17 +120,20 @@ derived from its signing seed exactly as Ed25519 derives its scalar
 `identity_opens_share_sealed_to_its_signing_key`). The sealed box is
 
 ```text
-ephemeral_pk(32) || nonce(24) || XChaCha20-Poly1305(key, nonce, shard)
+0x01 || ephemeral_pk(32) || nonce(24) || XChaCha20-Poly1305(key, nonce, shard; AD = 0x01)
 key = HKDF-SHA256(salt = none, ikm = X25519(e, pk), info = "vauchi-sealed-box-v1")
 ```
 
 with a fresh ephemeral key per seal, so the sender is anonymous; a
-small-order recipient key MUST be refused (`WeakKey`). There is no
-associated data, and neither `ephemeral_pk` nor the recipient key
-enters the key derivation, unlike HPKE (RFC 9180) or libsodium's
-sealed box: the ciphertext authenticates the shard, not the keys it
-was sealed between. A sealed shard is exactly `32 + 24 + 52 + 16` =
-124 bytes.
+small-order recipient key MUST be refused (`WeakKey`). The version byte
+is the only associated data; a box of another version is refused
+before the key agreement (`a_box_of_another_version_is_refused`), and
+so is a box without one, as the unversioned construction wrote it
+(`a_box_without_a_version_byte_is_refused`). Neither `ephemeral_pk`
+nor the recipient key enters the key derivation, unlike HPKE (RFC
+9180) or libsodium's sealed box: the ciphertext authenticates the
+shard, not the keys it was sealed between. A sealed shard is exactly
+`1 + 32 + 24 + 52 + 16` = 125 bytes.
 
 **A4. Guardian designation** (`GuardianToken`,
 `upload_guardian_entries`). For each contact marked recovery-trusted
