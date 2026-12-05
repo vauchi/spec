@@ -8,6 +8,14 @@ Each spec tag maps to the Core commit it was extracted from.
 
 ## Unreleased
 
+- Core's code no longer calls its key agreement X3DH (core!2533,
+  vauchi/private#1525): the chapters name `exchange/key_agreement.rs`,
+  `TwoDhKeyAgreement::respond`, `identity.exchange_keypair()`,
+  `exchange_key_agreement_tests.rs` and the `test_key_agreement_*` tests
+  S6 cites, and call the keys exchange keys. The HKDF labels, the link
+  payload's `x3dh_pubkey` and the vectors' `x3dh` entry keep the old
+  name; Related Work says so. No claim, operation, label or vector
+  changes.
 - Notice Core (proposed), heal on return, from Core `ce8581259`: a
   sender that follows a refresh more than a period and three days after
   the one it read before sends each of the contact's groups' bodies

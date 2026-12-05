@@ -262,13 +262,13 @@ vauchi/private#1285). Meeting in person does reconnect them
 Otherwise the contact limit is enforced, and the shared key is
 
 ```text
-shared_key = HKDF(X25519(sk_x3dh_ours, x3dh_pubkey_theirs),
+shared_key = HKDF(X25519(sk_exchange_ours, x3dh_pubkey_theirs),
                   "vauchi-link-shared-key-v1")
 ```
 
 (`derive_link_shared_key`), the same on both sides. The contact is
 created with the peer's relay URL, and a Double Ratchet is seeded
-through `bootstrap_exchange_ratchet` with the two fresh X3DH keys: the
+through `bootstrap_exchange_ratchet` with the two fresh exchange keys: the
 side with the smaller identity key is the ratchet initiator.
 
 **A11. Deadlines.** Each side's session fails with `PollingTimedOut`
@@ -370,14 +370,14 @@ result is the contact created in A10.
   PUT of its card and COUNT of `G`. The relay never sees a private key,
   the shared secret, the code or a card.
 - **What the card payload binds.** The identity signature covers the
-  whole body (identity key, card, X3DH key, relay URL) and the
+  whole body (identity key, card, exchange key, relay URL) and the
   exchange `(n, pk_i, pk_r)`. A rewritten card fails verification, and
   so does a payload replayed from another link or relayed by someone
   who swapped `pk` in a shared link: each side then holds a different
   binding, so neither accepts the card the other signed (fixed in
   vauchi/private#942; v2 signed only `x3dh_pubkey || relay_url`). The
   relay cannot open a payload, so it cannot substitute anything inside
-  one; and the shared key depends on both fresh X3DH keys, so a later
+  one; and the shared key depends on both fresh exchange keys, so a later
   compromise of either identity key does not reveal it. The binding
   does not say who opened the link: that is what the code is for, since
   a swapper without it derives another gate.
@@ -432,7 +432,7 @@ Every arrow is an action posted to `/v2/ohttp` (B5).
 ### Normative operations
 
 Source: `vauchi-core/src/api/vauchi/exchange_relay.rs`,
-`exchange/relay_exchange.rs`, `exchange/x3dh.rs`,
+`exchange/relay_exchange.rs`, `exchange/key_agreement.rs`,
 `relay/src/exchange_broker.rs`, `relay/src/http_api.rs`. No shell
 calls this flow today: `start_relay_exchange`, `claim_relay_exchange`
 and `complete_relay_exchange` have callers only in Core's tests.
@@ -474,7 +474,7 @@ returns the stored response and it creates the contact.
 
 **B3. Complete** (`complete_relay_exchange`). The initiator polls
 `complete` with the code; `None` until the claim lands. It computes
-the same `shared` through `X3DH::respond` with its fresh exchange key
+the same `shared` through `TwoDhKeyAgreement::respond` with its fresh exchange key
 and the responder's exchange and ephemeral keys, refuses an existing
 contact, creates the contact, seeds the ratchet as responder with its
 fresh key, and MUST zeroize the offer's private key afterwards: the
@@ -541,4 +541,4 @@ done at claim time.
 
 `derive_sas` and the two-DH agreement of B2 are candidates for the
 vectors file; the `x3dh` entry there already covers the agreement as
-`X3DH::respond` computes it.
+`TwoDhKeyAgreement::respond` computes it.

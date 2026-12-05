@@ -21,11 +21,15 @@ Vauchi's message layer uses the Double Ratchet that Signal specified:
 after the first agreement every card update is encrypted under keys
 that ratchet forward ([Card Update and Sync](protocols/update-and-sync.md),
 claim [S11](claims.md)). Its key agreements are not Signal's X3DH,
-although the code names them `x3dh`. X3DH combines the initiator's
-identity key and a fresh key with the responder's identity key, a
-signed prekey and an optional one-time prekey, three or four
-Diffie-Hellman values in all, so that a sender can start a session with
-a recipient who is offline.
+and Core's code no longer calls them that; the HKDF labels
+`vauchi-x3dh-key-v2` and `vauchi-x3dh-symmetric-v2`, the link payload's
+wire field `x3dh_pubkey` and the vectors' `x3dh` entry keep the old
+name in their bytes, because changing them would change every derived
+key, the wire format and the published vectors. X3DH combines the
+initiator's identity key and a fresh key with the responder's identity
+key, a signed prekey and an optional one-time prekey, three or four
+Diffie-Hellman values in all, so that a sender can start a session
+with a recipient who is offline.
 
 - **Different.** Vauchi has no prekeys and no prekey server: every
   agreement happens while both people take part. The relay-mediated

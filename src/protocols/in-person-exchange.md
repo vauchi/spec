@@ -155,7 +155,7 @@ only through `info`: they are authenticated by the QR signatures (A3),
 and binding them here is what `no_misbinding` in `qr_exchange.spthy`
 depends on; the model shows the lemma falsified when they are left out
 (`-DNO_IDENTITY_BINDING`). Note that this is not the two-DH agreement
-of `exchange/x3dh.rs` (`vauchi-x3dh-key-v2`), which the relay-mediated
+of `exchange/key_agreement.rs` (`vauchi-x3dh-key-v2`), which the relay-mediated
 exchange uses; the in-person session has fresh keys on both sides and
 needs no static DH.
 
@@ -279,8 +279,8 @@ and its ratchet.
   `test_transcript_binding_includes_ephemeral_keys` does not isolate
   anything: its two sessions differ in identity and in ephemeral key,
   so the DH already differs. The tests S6 names in
-  `exchange_x3dh_tests.rs` exercise the two-DH agreement of
-  `x3dh.rs`, which backs the relay-mediated exchange, not this
+  `exchange_key_agreement_tests.rs` exercise the two-DH agreement of
+  `key_agreement.rs`, which backs the relay-mediated exchange, not this
   derivation.
 - **Forward secrecy.** Both keys are fresh per session; a later leak of
   an identity key opens no past `K`. A leak of an identity key before
@@ -340,7 +340,7 @@ Displayer D                                              Scanner S
   | both persist the contact with SK; the initiator then sends the reciprocity ack (D)
 ```
 
-`x_*` are the two sides' X3DH exchange keys, `e_*` fresh per-session
+`x_*` are the two sides' identity exchange keys, `e_*` fresh per-session
 ephemeral keys, `n_*` 16-byte nonces, `t_*` Unix timestamps, `c_*`
 commitments.
 
@@ -361,7 +361,7 @@ shows the shared 174-byte exchange payload under magic `VOQR`:
 || timestamp(8) || signature(64)
 ```
 
-`x` is the identity's X3DH public key (`identity.x3dh_keypair()` in
+`x` is the identity's exchange public key (`identity.exchange_keypair()` in
 `begin_glance_display`): the handshake feeds the same key into DH1, so
 a scanner that pins it accepts the honest peer. `token` is random per
 QR. The signature by `id` covers the first 110 bytes. The QR is shown
@@ -633,7 +633,7 @@ app clears every Glance value when the exchange screen is left.
 - **Session key.** `SK` mixes a static DH with an ephemeral DH
   (forward secrecy); nonces of both sides salt it and the version
   string separates it from every earlier wire version. DH1 binds the
-  X3DH exchange keys only. The Ed25519 identity keys never enter the
+  identity exchange keys only. The Ed25519 identity keys never enter the
   derivation: they appear in the AAD as labels nobody signs. The AAD
   ties each ciphertext to those labels and the sender's timestamp, so
   a card cannot be redirected or replayed into another session.
