@@ -43,7 +43,7 @@ field by field, with each contact.
 ### Normative operations
 
 Source: `vauchi-core/src/identity/mod.rs`, `identity/device.rs`,
-`crypto/signing.rs`, `crypto/shredding.rs`, `crypto/kdf.rs`.
+`crypto/signing.rs`, `crypto/shredding.rs`, `crypto/hkdf.rs`.
 
 **A1. Master seed** (`Identity::create`). 32 random bytes from the
 operating system's CSPRNG (`rand_core::OsRng`, `crypto::random_bytes`).
@@ -794,7 +794,7 @@ the level is auditable.
 ## Sources
 
 - `vauchi-core/src/identity/mod.rs`, `identity/device.rs`,
-  `identity/password.rs`; `crypto/signing.rs`, `crypto/kdf.rs`,
+  `identity/password.rs`; `crypto/signing.rs`, `crypto/hkdf.rs`,
   `crypto/password_kdf.rs`, `crypto/encryption.rs`,
   `crypto/padding.rs`, `crypto/shredding.rs`, `crypto/cek.rs`
 - `vauchi-core/src/storage/key_check.rs`, `storage/stores/contact_row.rs`,

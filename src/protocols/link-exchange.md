@@ -124,7 +124,7 @@ handshake gate to the escrow gate below, which depends on the shared
 secret. Timing does link them (see Security considerations).
 
 **A3. Presence deposit.** Each side runs symmetric SPAKE2 over
-`Ed25519Group` (`LinkPake::start`, crate `spake2` 0.4.0 from the fork in
+`Ed25519Group` (`LinkPake::start`, crate `spake2` 0.5.0-pre.0 from the fork in
 `vauchi/utils/spake2`, which wipes its secrets) with
 
 ```text
@@ -229,7 +229,7 @@ the 64-byte signature, and a JSON body:
 ```
 
 `x3dh_pubkey` MUST be a fresh X25519 key generated for this exchange
-(`X3DHKeyPair::generate()` in `start_link_exchange` and
+(`X25519KeyPair::generate()` in `start_link_exchange` and
 `accept_link_exchange_payload`). `signature` is Ed25519 by the
 identity key over
 

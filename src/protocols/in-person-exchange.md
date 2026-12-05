@@ -90,7 +90,7 @@ consumer `vauchi-cli/src/commands/exchange.rs`.
 
 **A1. QR payload v3** (`ExchangeQR::generate_with_relay`,
 `to_bytes`). A session MUST generate a fresh X25519 key pair
-(`X3DHKeyPair::generate` in `ExchangeSession::new_qr`), a random
+(`X25519KeyPair::generate` in `ExchangeSession::new_qr`), a random
 32-byte `exchange_token` and a random 16-byte `audio_challenge`. The
 payload is
 
