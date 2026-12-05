@@ -99,9 +99,10 @@ copy below differs from Core's `main`.
   chain steps, refresh and opening addresses, the proof tag, an opened
   epoch with its confirmation and key ID, the plaintexts and sealed
   bytes of an update, a refresh and an opening notice, and a body's
-  commitment and content records. Checked by Core's
-  `notice_key_schedule_tests.rs`, `notice_seal_tests.rs` and
-  `notice_content_tests.rs`.
+  commitment and content records; under `refresh_send_again`, the
+  proof tag, plaintext and sealed notice of the same refresh asking to
+  send again. Checked by Core's `notice_key_schedule_tests.rs`,
+  `notice_seal_tests.rs` and `notice_content_tests.rs`.
 - `notice-schedules-v1.json`: 50 schedules of sessions for one
   direction, 3,527 sessions in all: which device acts and at what
   hour, which earlier writes the gateway delivers (so what it drops,
