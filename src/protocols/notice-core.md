@@ -269,7 +269,10 @@ impersonation through a stolen identity key, with or without cohorts.
   group's current content again once a refresh period, so lost content
   is replaced too; every transmission of a content record has a fresh
   ID and nonce, so the gateway links neither publications nor resends.
-  A card body is at most 3,984 bytes; avatars are not defined here.
+  When S follows a refresh that shows the contact device returned
+  (section 7, step 3), it sends the current content of each group the
+  contact is in again at once (section 4). A card body is at most
+  3,984 bytes; avatars are not defined here.
   When an edit supersedes a body, S removes what is queued of it and
   erases its key. S assigns at most 128 notice positions to a contact
   device a refresh period, resends included.
@@ -613,6 +616,17 @@ publication waiting longest, a new edit first among those waiting as
 long (section 8). When the slots of a week do not hold every group's
 weekly publication, a group's turn comes later; nothing else changes.
 
+**Re-sending on a return (S5).** When S follows a refresh that shows a
+return (section 7, step 3), each group the contact is in is sent again:
+as the next transmissions of the group's last publication, when that
+publication's week is S's week or the one before and one of its records
+has a transmission left; otherwise as a new publication, when S's week
+is later than the last publication's; otherwise not at all, and the
+weekly publication brings it. Nothing is added while a publication of
+the group is queued or under way, so the group's members that return
+share one re-send. A re-send stays within a publication's four
+transmissions, and no record ID is written twice.
+
 **Reading.** Per direction R keeps pending entries and installed
 commitments.
 
@@ -798,7 +812,15 @@ from raising again an alarm already raised.
         on.
      3. Add it. **Follow:** the ID of a kept epoch: S writes in it from
         now on, marks it named now, and queues a current view
-        (section 8). The ID of an erased epoch: S changes nothing.
+        (section 8). If the latest time among the refreshes read
+        before this one is more than 864,000 seconds (a period and
+        three days) before now, the contact device returned: S sends
+        the bodies of its groups again (section 4). Weekly refreshes
+        that S reads up to three days late stay inside that gap; a
+        refresh of any number read later than the gap passes it, and so
+        does the next refresh S reads after S itself was away that
+        long.
+        The ID of an erased epoch: S changes nothing.
         "none": alarm; S writes in `x` from now on and queues a
         current view.
      4. **Open**, unless `(m, R_m)` is marked opened, the four
