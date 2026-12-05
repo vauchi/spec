@@ -8,6 +8,22 @@ Each spec tag maps to the Core commit it was extracted from.
 
 ## Unreleased
 
+- Notice Core (proposed), heal on return, from Core `ce8581259`: a
+  sender that follows a refresh more than a period and three days after
+  the one it read before sends each of the contact's groups' bodies
+  again (S5, sections 4 and 7; core!2510). A receiver whose syncs passed
+  a contact device over makes one refresh that asks the sender to send
+  again when the device is readable again, at most one a period, and
+  asks nothing after an interval with a block, which ADR-056 keeps
+  silent (R6; core!2527). The refresh record's byte 53 is a flags byte
+  whose bit 0 asks to send again, also in the proof tag's input; a
+  request no copy carried passes to the next weekly refresh, and a
+  block withdraws it; a late lower refresh asks nothing and is a return
+  only by the gap; saved notice state is format 9 and earlier formats
+  are refused; Core's relay comparison sees the same of a session that
+  asks as of one that does not (sections 3, 5, 7 and 8; core!2532).
+  `notice-core-vectors-v8.json` gains `refresh_send_again`; its other
+  values are unchanged. No claim moves (vauchi/private#1489).
 - Social Recovery D (proposed, ADR-083): an identity moves to a
   pre-committed next key that guardians rebuild in person. Every
   in-person exchange carries a commitment to the next key; guardians'

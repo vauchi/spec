@@ -13,6 +13,9 @@
 > below are reviewed claims about a proposed design, not shipped
 > properties; [Security Claims](../claims.md#notice-core-proposed)
 > states them. A human cryptographer reviews the design before release.
+> Heal on return (R1, R6, S2, S5, D, E and sections 3, 4, 5, 7 and 8)
+> follows Core
+> `ce8581259` (core!2510, core!2527, core!2532).
 
 The notice core is the key-delivery part of mailbox cohorts: how a
 device that edits its card gets the key of the new card to each
@@ -177,7 +180,12 @@ impersonation through a stolen identity key, with or without cohorts.
   keeps the number and the key ID; for every such number it used, a
   hash of the `e` it accepted. (It does not tie a refresh to the epochs
   it sealed it in: R2 watches every issued number in every epoch it
-  sealed a refresh in, which only a key holder can tell apart.)
+  sealed a refresh in, which only a key holder can tell apart.) R also
+  makes a refresh for a contact device that returns (R6). A refresh
+  asks the sender to send its bodies again when R made it for a return,
+  or when it replaces a refresh that asked of which no copy may have
+  reached the relay (section 7, step 4); every copy carries what the
+  refresh asks.
 - **R2, reading an opening.** R watches the opening addresses of the
   numbers it issued within three refresh periods and of the two
   numbers above its newest, in each epoch it sealed a refresh in
@@ -206,6 +214,25 @@ impersonation through a stolen identity key, with or without cohorts.
   goes to every epoch it now needs, X included, without waiting for the
   next refresh; a copy for an epoch R entered after making the refresh
   still names the epoch it named.
+- **R6, return.** A sync that does not load a known contact device
+  (its contact blocked, awaiting a rekey, or with no verified device in
+  the cohort) passes over that device's records, since R reads the
+  cohort with one cursor for every contact. R notes when the first such
+  sync ran and whether the contact was blocked on any of them; an
+  unblock, also one synced from another of the owner's devices, marks
+  every such interval of the contact as blocked before the unblock is
+  saved. When a sync loads the device again after an interval with no
+  block in it, R makes a refresh that asks the sender to send again: at
+  once, or the weekly one when that is due; at most one made for a
+  return a period, none before R's first refresh and none past the last
+  number. A second return within the period asks nothing. After an interval
+  with a block R asks nothing (ADR-056), and withdraws a request it
+  made before the block while no copy of it may have reached the
+  relay. A withdrawn request still counts as the period's refresh that
+  asks. These rates hold on R's clock. A clock set back and then
+  corrected brings each refresh up to the set-back early (section 1):
+  with section A's three days, one period of real time can hold four
+  refreshes, two weekly ones and two made for a return.
 
 ### Sender S
 
@@ -215,20 +242,22 @@ impersonation through a stolen identity key, with or without cohorts.
   epoch it keeps (the seed included), then against the IDs of epochs it
   erased. The one that verifies is the named epoch. Refreshes read in
   one session are handled in rising order of their number.
-- **S2, follow once.** S remembers each refresh it read, with key and
-  name, for 20 weeks on its own clock from reading it, at most 64. A
-  refresh's addresses are watched to their week plus 18 on the writer's
+- **S2, follow once.** S remembers each refresh it read, with key,
+  name and whether it asked to send again, for 20 weeks on its own
+  clock from reading it, at most 64. A refresh's addresses are watched to their week plus 18 on the writer's
   clock, so with clocks apart and set back, a copy held back to that
   boundary can read as new for up to about a week. S then opens on a
   number R no longer watches, and may write in an older named epoch
   until R's next refresh; no alarm results. An identical refresh is
   ignored. For a number not remembered, S follows the name: it writes
-  from now on in the named epoch. A different key or name under a
-  remembered number raises S's alarm and is followed too. The order S
-  reads refreshes in is the order it follows them in; a late older
-  refresh moves S back until the next one. A refresh naming an epoch S
-  opened and has since erased follows nothing and raises nothing; it is
-  still handled for opening (section 7, step 3).
+  from now on in the named epoch. A different key, name or request to
+  send again under a remembered number raises S's alarm and is followed
+  too; its request asks nothing, since its number is not above every
+  number read (section 7, step 3). The order S reads refreshes in is
+  the order it follows them in; a late older refresh moves S back until
+  the next one. A refresh naming an epoch S opened and has since erased
+  follows nothing and raises nothing; it is still handled for opening
+  (section 7, step 3).
 - **S3, foreign name.** If the proof verifies against no epoch S keeps
   or erased, S raises its alarm and writes from now on in the epoch
   the refresh was sealed in.
@@ -327,7 +356,7 @@ impersonation through a stolen identity key, with or without cohorts.
 | an opening whose key ID is not the one issued under its number | R |
 | an opening on a held key whose confirmation fails | R |
 | two openings on one refresh number with different `e` | R |
-| a different key or name under a refresh number already seen | S |
+| a different key, name or request to send again under a refresh number already seen | S |
 | two different records that open at one address | S or R |
 | a refresh whose proof matches no epoch S opened | S |
 
@@ -345,8 +374,10 @@ devices, and sessions while the app is open carry the rest. One edit
 costs one update notice a contact device. A session also writes 5
 content slots (2 a tick); a group's body takes 1 to 8, on each edit and
 once a week, and when a week's slots do not hold every group's weekly
-publication a group waits its turn. The budget is full when a session's
-notices do not fit: for example one edit for more than 80 contact
+publication a group waits its turn. A contact device that returns
+adds at most one refresh a period (R6) and a re-send of its groups'
+bodies (section 4), in the same fixed slots. The budget is full when a
+session's notices do not fit: for example one edit for more than 80 contact
 devices, with the app never opened, takes more than one session. A
 cohort holds 330 devices within 50 MB a day.
 
@@ -536,16 +567,31 @@ plaintext is 64 bytes:
 | Kind | Byte 0 | Bytes 1–32 | Bytes 33–63 |
 |---|---|---|---|
 | Update key | `0x00` | update key | commitment (31) |
-| Refresh | `0x01` | `R_m` | `m` (4) ‖ proof tag (16) ‖ `0^11` |
+| Refresh | `0x01` | `R_m` | `m` (4) ‖ proof tag (16) ‖ flags (1) ‖ `0^10` |
 | Opening | `0x02` | `E` | `n` (4) ‖ key ID (8) ‖ `conf` (16) ‖ `0^3` |
 
 An update key travels at a notice-chain position, a refresh at a
 refresh address, an opening at an opening address.
 
+A refresh's byte 53 is its flags byte. Bit 0 asks the sender to send
+its bodies again (R1, R6); every other bit is zero, and a refresh with
+another bit set is malformed and ignored like any nonzero padding
+(section 6, step 5).
+
 `proof tag = HMAC(proof key of the sealing epoch, "refresh" ‖ m ‖ R_m ‖
-epoch ID of the named epoch)[:16]`. The name is not sent. Refresh
-numbers start at 1; a direction whose next number would be 2^32 is
-closed and started anew (B6).
+epoch ID of the named epoch ‖ 0x01)[:16]` for a refresh that asks to
+send again. A refresh that does not ask has no `0x01` at the end, so
+its tag is the one every refresh had before the flag existed; the
+fields before it have fixed lengths, so the input's length tells the
+two apart. The name is not sent. Refresh numbers start at 1; a
+direction whose next number would be 2^32 is closed and started anew
+(B6).
+
+A build without the flag reads a refresh whose byte 53 is not zero as
+nonzero padding and ignores it: it neither follows that refresh nor
+opens an epoch on it. Nothing declares support for the flag: a
+device's notice capability number counts changes to its cohort entry
+and is not a protocol version.
 
 ## 4. Content
 
@@ -691,7 +737,12 @@ Receiver R:
   issued entry.
 - Each number used, the `H(E)` of the opening accepted: 3P after issue.
 - Its newest refresh (number, key, the epoch named, the time it was
-  made): until replaced.
+  made, whether it asks to send again): until replaced.
+- The time it last made a refresh for a return: always, pulled back to
+  a clock set back (section 1).
+- Per known contact device, when the first sync that did not load it
+  ran, and whether its contact was blocked on any such sync or
+  unblocked since (R6): until a sync loads it again.
 - The epoch of the most recent alarming record: 3P after that alarm.
 - Per opening address read, `H(record)`: while the address is watched
   (section 6).
@@ -707,8 +758,8 @@ Sender S:
   section 7, step 3.
 - The epoch IDs of epochs it erased: the newest 64.
 - Refreshes read (number, key, epoch ID named or "none", whether
-  opened, time): 20 weeks, as long as their addresses are watched; at
-  most 64, the oldest by time dropped.
+  opened, time, whether it asked to send again): 20 weeks, as long as
+  their addresses are watched; at most 64, the oldest by time dropped.
 - The one opening not yet named (every field of the record, and the
   next attempt `j`): until named, four attempts made, its epoch erased,
   or replaced (section 8).
@@ -719,6 +770,14 @@ Sender S:
 - Each group's latest update key, body, the `w` of its last
   publication, per record the next `t`, and the time that publication
   was completed: until superseded.
+
+Saved state names its format: 9 since a refresh made or read keeps
+whether it asks to send again. State saved under another format, 8 and
+earlier included, is refused and never read with the new layout: the
+profile does not open, and the app shows a screen whose one action,
+starting over, removes the profile from the device. Before the first
+release this resets every install whose notice state an earlier build
+saved.
 
 ## 6. Reading a slot
 
@@ -799,23 +858,28 @@ from raising again an alarm already raised.
    - **Refresh** with number `m`, read in epoch `x`.
      1. Find the name: the ID, among the epochs S keeps and then those
         it erased, that verifies the proof tag; else "none". A refresh
-        S already read, with this key and this name, is dropped at no
-        cost wherever it was sealed. Of the others, a session handles
-        the eight with the highest numbers, ties in the order read;
+        S already read, with this key, this name and the same flag, is
+        dropped at no cost wherever it was sealed. Of the others, a
+        session handles the eight with the highest numbers, ties in the order read;
         the rest stay unread, with no hash kept, so a later delivery is
         read. Copies of one refresh at different addresses, all new to
         the session, count once each against the eight. Two different
         records at one address in the session still raise step 4's
         alarm, whether or not either is handled.
-     2. Look `(m, R_m, named ID)` up in the refreshes read. Present:
-        stop. Another key or named ID present under `m`: alarm, and go
-        on.
+     2. Look `(m, R_m, named ID, flag)` up in the refreshes read.
+        Present: stop. Another key, named ID or flag present under `m`:
+        alarm, and go on.
      3. Add it. **Follow:** the ID of a kept epoch: S writes in it from
         now on, marks it named now, and queues a current view
-        (section 8). If the latest time among the refreshes read
-        before this one is more than 864,000 seconds (a period and
-        three days) before now, the contact device returned: S sends
-        the bodies of its groups again (section 4). Weekly refreshes
+        (section 8). The contact device returned if the refresh asks
+        to send again and `m` is above every number in the refreshes
+        read before it, or if the latest time among those is more than
+        864,000 seconds (a period and three days) before now: S sends
+        the bodies of its groups again (section 4), once, since the
+        same refresh read again is dropped (steps 1 and 2). A refresh
+        that asks
+        under a number not above every number read asks nothing; read
+        late, it can still be a return by the gap. Weekly refreshes
         that S reads up to three days late stay inside that gap; a
         refresh of any number read later than the gap passes it, and so
         does the next refresh S reads after S itself was away that
@@ -864,9 +928,19 @@ from raising again an alarm already raised.
      whose own epoch is erased leaves the queue, and its base is then no
      longer kept for it, in the same step. An epoch erased leaves its
      ID.
-4. **Refresh (R, rule R1).** If no refresh was ever made, or seven days
-   have passed since the newest was made: make `R_m` with the next
-   number and replace the queued refresh. A queued refresh is sealed,
+4. **Refresh (R, rules R1 and R6).** For each contact device that
+   returned (R6), make `R_m` with the next number, asking to send
+   again, unless one was made for a return less than seven days ago,
+   no refresh was ever made, or the next number would be 2^32. For each
+   one loaded after an interval with a block, the newest refresh, if it
+   asks and no copy of it may have reached the relay, asks no more; one
+   made for a return still counts against its period. Then, if no
+   refresh was ever made, or seven days have passed since the newest
+   was made: make `R_m` with the next number; it asks to send again when the newest asked and no
+   copy of it may have reached the relay. No copy may have reached the
+   relay while none was written in an acknowledged session and none is
+   in a write still waiting for its acknowledgement. A refresh made
+   replaces the queued refresh. A queued refresh is sealed,
    each session until acknowledged, in the current epoch, in the epoch
    left most recently if R still keeps its keys, and in the epoch of the
    most recent alarming record if R still keeps it and it is neither of
@@ -891,6 +965,21 @@ From ADR-081, restated because P6 rests on it:
 - In the alpha and beta every device writes in the one cohort and reads
   all of it, so a write names no recipient. Routing between cohorts is
   release work (ADR-081) and outside this chapter.
+
+Whether a refresh asks to send again is inside the seal (section 3):
+to the gateway a refresh that asks is a 96-byte notice in a fixed slot
+like any other, and a return's re-send fills content slots that would
+otherwise hold dummies. Core's test
+`the_relay_sees_the_same_of_a_normal_a_healing_and_a_duress_session`
+compares what the relay sees of four syncs: R's sync that passes a
+contact device over (in the healing runs), R's next sync, which asks in
+those runs, the contact's sync, which re-sends in them, and R's sync
+after. Of each it keeps every request in the order received, each
+record by its length and each device key by the order it first
+appeared, and the counts and bytes of what the relay served. A normal
+run, a healing run and a healing run under duress give the same;
+`the_relay_sees_the_same_of_a_session_after_a_block_and_unblock` gives
+the same for a block and unblock while the contact is passed over.
 
 Queues, in saved state, shared by all of a device's directions. An
 entry holds what the record says, never sealed bytes.
