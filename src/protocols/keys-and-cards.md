@@ -557,7 +557,16 @@ more bytes (`a_link_response_of_another_version_is_refused`,
 `a_link_response_cut_short_or_followed_by_more_bytes_is_refused`). The payload (`sync/device_sync/payload.rs`) carries the contacts
 with their shared keys and visibility rules, the imported contacts,
 the own card, tags, groups, places, exchange locations, the contacts'
-device registries and activations; it carries no ratchet states. A refusal (`Declined`, `ConfirmationTimedOut`, `DeviceNameTaken`,
+device registries and activations, and the owner's notes on the
+contacts it carries: `personal_notes` (contact id to text) and
+`field_notes` (contact id to field id to text), each note its text
+alone, with no timestamp. A payload without the two note maps, from an
+older build, sets no notes. A note longer than its limit, 1,000
+characters, fails the apply (`TextTooLong`, which names the kind of
+note and the limit, not the text), and the apply rolls back. The
+payload carries no ratchet states and no archived contact, so neither
+an archived contact nor its notes reach the new device
+(vauchi/private#1486). A refusal (`Declined`, `ConfirmationTimedOut`, `DeviceNameTaken`,
 `Cancelled`) travels on the same return channel under a separate key
 `HKDF(lk, "vauchi-device-link-refusal-v1")`, so it can never decrypt
 as a response.
