@@ -571,42 +571,53 @@ any other `n` is refused as `UnsupportedDeviceNumber`
 (`a_link_response_whose_number_needs_more_than_32_bits_is_refused`),
 and so are another version and a response cut short or followed by
 more bytes (`a_link_response_of_another_version_is_refused`,
-`a_link_response_cut_short_or_followed_by_more_bytes_is_refused`). The payload (`sync/device_sync/payload.rs`) carries the contacts
-with their shared keys and visibility rules, the per-contact
-visibility overrides (`contact_visibility_overrides`), the imported contacts,
-the own card, tags, groups, places, exchange locations, the contacts'
-device registries and activations, and the owner's notes on the
-contacts it carries: `personal_notes` (contact id to text) and
-`field_notes` (contact id to field id to text), each note its text
-alone, with no timestamp. For a recovered identity whose contacts
-still wait for their rekey (Social Recovery C) it also carries
-`recovery_rekey`: the waiting contacts, the X25519 secret of each
-offer already made, and the identity's sealed recovery proof, never
-the old identity's seed. A payload without the two note maps, from an
-older build, sets no notes. A note longer than its limit, 1,000
-characters, fails the apply (`TextTooLong`, which names the kind of
-note and the limit, not the text), and the apply rolls back. The
-payload carries no ratchet states and no archived contact, so neither
-an archived contact nor its notes reach the new device
-(vauchi/private#1486). A refusal (`Declined`, `ConfirmationTimedOut`, `DeviceNameTaken`,
-`Cancelled`) travels on the same return channel under a separate key
-`HKDF(lk, "vauchi-device-link-refusal-v1")`, so it can never decrypt
-as a response.
+`a_link_response_cut_short_or_followed_by_more_bytes_is_refused`). The payload (`sync/device_sync/payload.rs`, Core `93940f348`) carries
+the contacts (active and archived, with their `archived_at` flag;
+soft-deleted contacts stay out) with their shared keys and visibility
+rules, the per-contact visibility overrides
+(`contact_visibility_overrides`), the imported contacts, the own card,
+tags, groups, places, exchange locations (non-deleted contacts only),
+the contacts' device registries and activations, the owner's notes on
+the contacts it carries (`personal_notes`, contact id to text, and
+`field_notes`, contact id to field id to text, each note its text alone
+with no timestamp), and `conflict_stamps`: every conflict stamp the
+linking device holds (tombstones included) grouped per contact, each
+stamp naming its device in the section's own device table, together
+with per-sender receive sequence floors (`received_sequences`, omitted
+when empty). For a recovered identity whose contacts still wait for
+their rekey (Social Recovery C) it also carries `recovery_rekey`: the
+waiting contacts, the X25519 secret of each offer already made, and the
+identity's sealed recovery proof, never the old identity's seed. The
+host reads the snapshot in one SQLite read transaction and refuses
+text over its limit (personal note, field note, tag name, place name),
+naming the item, before confirming; the tablet's store check stays as
+the second line (`TextTooLong`, rolling back the apply). Applied over
+earlier state, a payload with `conflict_stamps` replaces what it
+carries (deleting local contacts, notes, tags, groups, places,
+locations, visibility overrides, peer registries, pins, activations,
+and pending rekeys absent from the snapshot); a payload without
+`conflict_stamps`, from an older build, deletes nothing, and one
+without the two note maps sets no notes. The payload carries no
+ratchet states. A refusal (`Declined`, `ConfirmationTimedOut`,
+`DeviceNameTaken`, `Cancelled`) travels on the same return channel
+under a separate key `HKDF(lk, "vauchi-device-link-refusal-v1")`, so
+it can never decrypt as a response.
 
 **E5. Adoption** (`DeviceLinkResponder::process_response`,
-`adopt_device_link_response`). The joiner MUST refuse a seed whose
-Ed25519 key is not the QR's identity key (`IdentityMismatch`,
-vauchi/private#789): anyone with a copy of the QR holds the link key
-and could otherwise hand it a seed of their choosing. It MUST refuse
-to adopt when it already has an identity. It then applies the sync
-payload in a transaction of its own, and only after the apply succeeded
-saves the identity derived with the given index, its device key and
-the registry, so a payload that fails to parse or apply leaves
-nothing adopted. The two writes are separate: a crash or a failed save
-after the apply leaves the payload applied and no identity saved.
-Before adopting, `process_response` refuses a registry whose signature
-does not verify under the seed's identity key, and one that does not
-name this device as active with the signing key it generated (E2), as
+`adopt_device_link_response`, Core `93940f348`). The joiner MUST refuse
+a seed whose Ed25519 key is not the QR's identity key
+(`IdentityMismatch`, vauchi/private#789): anyone with a copy of the QR
+holds the link key and could otherwise hand it a seed of their
+choosing. It MUST refuse to adopt when it already has an identity. It
+then applies the sync payload and saves the identity derived with the
+given index, its device key, and the registry in **one transaction**
+(the payload apply runs in a savepoint inside adoption's write
+transaction), so a payload that fails to parse or apply, or a crash or
+failed save between apply and identity save, leaves nothing adopted and
+the same response adopts whole on retry. Before adopting,
+`process_response` refuses a registry whose signature does not verify
+under the seed's identity key, and one that does not name this device
+as active with the signing key it generated (E2), as
 `DeviceKeyRefused`; `adopt_device_link_response` does not verify the
 registry again.
 
