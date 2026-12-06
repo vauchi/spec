@@ -587,8 +587,11 @@ saves the identity derived with the given index, its device key and
 the registry, so a payload that fails to parse or apply leaves
 nothing adopted. The two writes are separate: a crash or a failed save
 after the apply leaves the payload applied and no identity saved.
-The adoption path does not re-verify the registry's signature; the
-registry arrived under the link key from the device that signed it.
+Before adopting, `process_response` refuses a registry whose signature
+does not verify under the seed's identity key, and one that does not
+name this device as active with the signing key it generated (E2), as
+`DeviceKeyRefused`; `adopt_device_link_response` does not verify the
+registry again.
 
 ### State machine
 
