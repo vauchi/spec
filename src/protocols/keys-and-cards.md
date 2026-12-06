@@ -555,12 +555,17 @@ any other `n` is refused as `UnsupportedDeviceNumber`
 and so are another version and a response cut short or followed by
 more bytes (`a_link_response_of_another_version_is_refused`,
 `a_link_response_cut_short_or_followed_by_more_bytes_is_refused`). The payload (`sync/device_sync/payload.rs`) carries the contacts
-with their shared keys and visibility rules, the imported contacts,
+with their shared keys and visibility rules, the per-contact
+visibility overrides (`contact_visibility_overrides`), the imported contacts,
 the own card, tags, groups, places, exchange locations, the contacts'
 device registries and activations, and the owner's notes on the
 contacts it carries: `personal_notes` (contact id to text) and
 `field_notes` (contact id to field id to text), each note its text
-alone, with no timestamp. A payload without the two note maps, from an
+alone, with no timestamp. For a recovered identity whose contacts
+still wait for their rekey (Social Recovery C) it also carries
+`recovery_rekey`: the waiting contacts, the X25519 secret of each
+offer already made, and the identity's sealed recovery proof, never
+the old identity's seed. A payload without the two note maps, from an
 older build, sets no notes. A note longer than its limit, 1,000
 characters, fails the apply (`TextTooLong`, which names the kind of
 note and the limit, not the text), and the apply rolls back. The
@@ -576,8 +581,12 @@ as a response.
 Ed25519 key is not the QR's identity key (`IdentityMismatch`,
 vauchi/private#789): anyone with a copy of the QR holds the link key
 and could otherwise hand it a seed of their choosing. It MUST refuse
-to adopt when it already has an identity. It then derives the identity
-with the given index, saves the registry and applies the sync payload.
+to adopt when it already has an identity. It then applies the sync
+payload in a transaction of its own, and only after the apply succeeded
+saves the identity derived with the given index, its device key and
+the registry, so a payload that fails to parse or apply leaves
+nothing adopted. The two writes are separate: a crash or a failed save
+after the apply leaves the payload applied and no identity saved.
 The adoption path does not re-verify the registry's signature; the
 registry arrived under the link key from the device that signed it.
 

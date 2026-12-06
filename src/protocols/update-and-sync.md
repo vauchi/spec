@@ -78,7 +78,7 @@ between the last card sent to a contact and the current one: `Added {
 field }` for a new or changed field (value or network id), `Removed {
 field_id }`, `DisplayNameChanged { new_name }`. A field in a delta
 MUST be stripped of private annotations (`strip_private`: the owner's
-notes never leave the device). The delta carries a random 32-byte
+notes are never sent to a contact). The delta carries a random 32-byte
 nonce, never all zero, and the time it was made.
 
 **B2. Visibility.** Before anything else the delta is filtered to the
