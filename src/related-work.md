@@ -33,9 +33,11 @@ with a recipient who is offline.
 
 - **Different.** Vauchi has no prekeys and no prekey server: every
   agreement happens while both people take part. The relay-mediated
-  exchange computes two Diffie-Hellman values, long-term exchange key
-  against long-term exchange key and fresh key against long-term
-  exchange key ([Link and Relay-Mediated Exchange](protocols/link-exchange.md)
+  exchange computes two Diffie-Hellman values, both against the
+  exchange key of the offer, which its side generates fresh for that
+  offer: one with the claiming side's long-term exchange key and one
+  with a fresh key of the claiming side
+  ([Link and Relay-Mediated Exchange](protocols/link-exchange.md) B1,
   B2); the in-person exchange computes one, between two fresh keys,
   with both identity keys in the HKDF `info`
   ([In-Person Exchange](protocols/in-person-exchange.md) A4).
