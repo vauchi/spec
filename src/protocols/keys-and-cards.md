@@ -486,9 +486,9 @@ Existing device (host)                                   New device (joiner)
   | QR = "WBDL" || 0x02 || id || lk(32) || t(8) || sig_id
   |---------------------------------- (camera) ------------------------>|
   |                                              verify sig; refuse if t + 300 < now
-  |<--- Enc(lk, 0x02 || name_len || name || nonce(32) || dk(32) || t_req) --|  via relay slots
-  | code = f(lk, nonce)                                code = f(lk, nonce)
-  | user compares the two codes and the fingerprint, confirms on the host
+  |<--- Enc(lk, 0x02 || name_len || name || nonce(32) || dk(32) || t_req) --|  via the rendezvous (E1)
+  | code = f(lk, nonce, dk)                        code = f(lk, nonce, dk)
+  | user compares the two codes, confirms on the host
   |---- Enc(lk, 0x02 || seed || display name || n(16) || registry || sync JSON) ->|
   |                                              pk(seed) == id ? adopt : refuse
 ```
@@ -512,9 +512,18 @@ refuse any other version (`a_version_1_link_qr_is_refused_as_another_version`)
 and any other length (`trailing_bytes_after_a_device_link_qr_are_refused`);
 the QR expires 300 s after its timestamp
 (`LINK_QR_EXPIRY_SECONDS`, ADR-035), checked with a checked addition.
-Off camera, the same payload travels as a join invitation URL with the
-relay's broker code (`invitation.rs`); the trust argument then rests on
-whatever channel carried the URL.
+The host's screen shows the payload inside a join invitation URL
+(`DeviceLinkJoinInvitation::to_url`, `invitation.rs`), and the same URL
+can travel off camera:
+`vauchi://device-link?qr=<qr>&code=<code>`, then `&relay=<url>` and
+`&local=<host:port>` when present, each value the unpadded URL-safe
+base64 of its text. `qr` is the payload's standard base64 string above
+and `code` the rendezvous code the host's offer obtained. `local` names
+a rendezvous the host runs itself, which the joiner then uses instead
+of a relay (ADR-070). Without `local` the joiner uses its configured
+relay, and it refuses an invitation that names a relay in `relay`: the
+URL carries no OHTTP endpoint, key or pins for it. Off camera the
+trust argument rests on whatever channel carried the URL.
 
 **E2. Request** (`DeviceLinkRequest`). `0x02 || name_len LE u32 ||
 name || nonce(32) || dk(32) || timestamp LE u64`, encrypted with tag
@@ -525,19 +534,27 @@ a request cut short or followed by more bytes, are refused
 `a_link_request_cut_short_or_followed_by_more_bytes_is_refused`).
 The host MUST refuse an empty name and a name an active
 device already has (`SelfLinkingNotAllowed`, a name-based stand-in for
-a device-id check the request does not carry).
+a device-id check the request does not carry). It MUST also refuse, as
+`DeviceKeyRefused`, a `dk` that does not decode to an Ed25519 point, is
+not that point's canonical encoding or has small order, that equals the
+identity key, or that the registry already names for a device, revoked
+ones included.
 
 **E3. Confirmation code** (`derive_confirmation_code`).
 
 ```text
-code = u32_be(HMAC-SHA256(HKDF(lk, "vauchi-device-link-confirm-code-v1"), nonce)[0..4])
+code = u32_be(HMAC-SHA256(HKDF(lk, "vauchi-device-link-confirm-code-v1"), nonce || dk)[0..4])
        mod 1_000_000, shown as "ddd-ddd"
 ```
 
-Both devices show it with the identity fingerprint. The host MUST NOT
-release the seed without a proximity proof: today the proof is
-`ManualConfirmation { mac, confirmed_at }` with `mac = HMAC-SHA256(
-HKDF(lk, "vauchi-device-link-confirm-mac-v1"), code)` and at most 60 s
+`dk` is the request's device key (E2), so the code covers the key the
+host will register. Both devices show the code. The host's
+`DeviceLinkConfirmation` also carries the identity fingerprint, but the
+app's link screens show it on neither device. The host MUST NOT release the seed without a proximity proof: today the
+proof is `ManualConfirmation { confirmation_code_mac, confirmed_at }`
+with `confirmation_code_mac = HMAC-SHA256(HKDF(lk,
+"vauchi-device-link-confirm-mac-v1"), code)`, `code` as its ASCII text
+"ddd-ddd", and at most 60 s
 old (`validate_proximity_proof`, constant-time compare;
 `ProximityExpired`, `ProximityNotVerified`). The age is
 `now.saturating_sub(confirmed_at)`, so a `confirmed_at` in the future
@@ -598,8 +615,10 @@ registry again.
 Host (`DeviceLinkInitiatorMachine`): `Preparing` → `AwaitingClaim` →
 `AwaitingConfirmation` (60 s for the user) → `Finalizing` →
 `Completed`; `Failed` on expiry or refusal, `Cancelled` by the user.
-Joiner: `Idle` → `Scanning` → `AwaitingResponse` → `Completed`,
-`Failed`, `Cancelled`. The relay slots live 300 s. The Quint model
+Joiner (`DeviceLinkResponderMachine`, built from the scanned
+invitation): `Scanning` → `AwaitingResponse` → `Completed`, `Failed`,
+`Cancelled`; the Quint model below adds an idle state before the scan.
+The relay slots live 300 s. The Quint model
 `device_link_machines.qnt` checks `joiner_seed_implies_registered` and
 `no_device_registered_for_a_failed_joiner` on a reliable relay; the
 same model shows (`lossy_relay`) that a response lost after the host
@@ -611,10 +630,13 @@ failed joiner could be registered.
 ### Failure cases
 
 - Expired or unsigned QR, wrong version: refused at scan.
-- Taken or empty device name: refused at the host, `DeviceNameTaken`
-  sent back.
+- Taken device name: refused at the host, `DeviceNameTaken` sent back.
+- Empty device name or unusable device key (E2): the host's link fails
+  and nothing is sent back, so the joiner waits until the QR expires.
 - Proof missing, stale or wrong: the seed is not released.
 - Seed of another identity: `IdentityMismatch`, nothing adopted.
+- Registry not signed under the identity key, or not naming this
+  device as active with its key: `DeviceKeyRefused`, nothing adopted.
 - Response lost: the host has registered a device that holds no seed;
   the owner revokes it (A4).
 
@@ -640,7 +662,7 @@ failed joiner could be registered.
 ### Vectors
 
 None yet. Candidates: a link QR with its signature, the confirmation
-code and proof MAC for one link key and nonce.
+code and proof MAC for one link key, nonce and device key.
 
 ---
 
