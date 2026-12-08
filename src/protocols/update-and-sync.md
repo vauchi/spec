@@ -255,7 +255,7 @@ cycle plus yesterday and today. Registering is local: the
 registration and learns tokens only from `/v2/fetch`. The tokens of
 each day epoch form their own list, padded to a multiple of 256 with
 random tokens and shuffled (`padded_registration_batches`,
-`batch_register_tokens_with_device_sync`), and fetched in requests of
+`batch_register_tokens`), and fetched in requests of
 at most 100 tokens (`MAX_FETCH_TOKENS`); a request never spans two
 lists (`fetch_chunks`, core!2060).
 
@@ -411,7 +411,9 @@ exhausted.
 ## E. Own devices
 
 Source: `vauchi-core/src/sync/device_sync.rs`,
-`api/sync/device_orchestrator.rs`, `api/vauchi/device_sync_loop.rs`.
+`vauchi-core/src/notice/stream/sync_item.rs`,
+`vauchi-core/src/api/sync/device_orchestrator.rs`,
+`vauchi-core/src/api/vauchi/cohort_runtime/own_sync.rs`.
 
 **E1. Items.** Changes an owner makes are journaled as `SyncItem`s
 (contact added or removed, card and visibility changes, groups, tags,
@@ -420,45 +422,33 @@ timestamps. Cross-device conflicts resolve last-write-wins per key,
 with timestamp ties going to the higher device id. Scheduling and
 cancelling deletion share one `deletion:state` key. Old separately
 persisted schedule/cancel stamps are folded into its maximum on load.
-A batch holds at most 10 000 JSON entries, including metadata.
+Pending items coalesce per `(target_device, conflict_key)` in durable
+storage (`device_sync_pending`) and commit in the same transaction as
+the local mutation.
 
-**E2. Encryption and addressing.** A batch for device `D` is encrypted
-with tag `0x02` under
+**E2. Encryption and addressing.** Own-device sync items ride over the
+forward-secret own-device cohort stream (`StreamEnvelopeV2`, `format = 2`,
+seal-once multi-recipient body signed by the sender's pinned device
+signing key, encrypted under single-use epoch-1+ Rule E message keys;
+`maintain_own_outbox`, `apply_own_stream_receive`). The legacy
+static-ECDH device-sync carrier (`Vauchi_DeviceSync`) and per-device
+mailbox token (`Vauchi_DeviceSyncRecipient_v1`) are removed so a later
+compromise of the identity seed or a device exchange key cannot open
+recorded own-device traffic (S11). Single-message items travel under
+`KIND_SYNC_ITEM` (`0x10`, prefixed with `origin_seq(8 BE)`); items above
+one `StreamEnvelopeV2` body split into fixed 3,600-byte chunks under
+`KIND_SYNC_ITEM_PART` (`0x11`, up to 256 KiB / 80 parts). Card pictures
+inside card-carrying items travel as raw WebP bytes (`encode_for_stream`)
+rather than JSON number arrays.
 
-```text
-HKDF(X25519(our_device_exchange, D_device_exchange), "Vauchi_DeviceSync")
-```
-
-(`encrypt_for_device`), a static-to-static agreement: there is no
-ratchet between own devices, and a later compromise of either device's
-exchange key opens every past batch. It is addressed to
-
-```text
-HKDF(seed, "Vauchi_DeviceSyncRecipient_v1" || D_device_id || day)
-```
-
-(`compute_device_sync_token`), one mailbox per device so a sibling
-never drains another's copy. The legacy envelope sets `sender_id` to
-the identity key in hex for these messages; the HTTP transport sends
-only the token and the ciphertext.
-
-**E3. Durable ordering.** Updated senders persist a checked, increasing
-journal sequence with each pending item and the version vector in the
-same transaction. Retries reuse those item sequences; acknowledging a
-prefix does not discard later queued changes. Inside the encrypted
-JSON array the first entry is metadata:
-
-```json
-{"_VauchiDeviceSyncOrder": {"version": 1, "sender": [0], "recipient": [0], "sequences": [1, 2]}}
-```
-
-The example abbreviates each device id; actual ids contain exactly
-32 bytes. `sequences` has one slot per following raw array entry;
-legacy pending entries may have `null`. Present sequences MUST be
-positive and strictly increasing within the batch. The receiver MUST
-validate metadata position, uniqueness, version, count and both device
-ids. Malformed metadata MUST NOT be treated as a legacy batch. Unknown
-items are skipped only after pairing raw positions with sequences.
+**E3. Durable ordering.** Senders persist a checked, increasing
+per-origin sequence with each pending item and the version vector in the
+same transaction, and carry `origin_seq` in every `KIND_SYNC_ITEM` and
+`KIND_SYNC_ITEM_PART` header (`validate_sequences`). Retries reuse the
+recorded sequence; acknowledging a stream sequence via kind-4 `StreamAck`
+compare-and-deletes the pending row only if its stored sequence still
+matches the acknowledged item. Unknown item variants are skipped without
+aborting subsequent deliveries.
 
 The receiver retains a sequence floor per origin device and conflict
 key, rather than a global origin floor that would discard a late
