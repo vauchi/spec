@@ -10,3 +10,7 @@ open_peer core!2580
 registry_bootstrap core!2580
 serialize_link_card_payload_with_registry core!2580
 stage_exchanged_contact core!2580
+card_too_large core!2580
+card_unsigned core!2580
+checked_own_card core!2580
+within_escrow_limit core!2580

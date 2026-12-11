@@ -317,6 +317,24 @@ gate once its card is deposited), but Core does not use them: it
 polls the watched gate once per `advance`, as often as the caller
 advances.
 
+**A12. The sender's checks of its own card** (`checked_own_card`,
+`within_escrow_limit`). Once a side has reached `AwaitingCard` (A5, A7),
+and before it deposits anything, it MUST end the exchange, terminal and
+with nothing deposited, when:
+
+1. nothing can sign its card: it has no identity, or no registry to
+   carry, as on a device whose own registry entry still waits for its
+   first sync (`card_unsigned`);
+2. its signed payload is at most 65 536 bytes and its own parse of A9,
+   for this binding, refuses it (`card_refused`); a larger payload goes
+   on to the third check, which it fails;
+3. the sealed blob, the payload and 41 bytes (a tag byte, the 24-byte
+   nonce and the 16-byte tag), exceeds the relay's 65 536-byte limit of
+   A6 (`card_too_large`).
+
+So a card its peer or the relay would refuse ends the exchange on the
+sender's phone, which says why, and never reaches the relay.
+
 ### State machine
 
 Initiator (`LinkInitiatorState`): `Polling` → (the responder's deposit,
@@ -325,7 +343,8 @@ keys and binding derived) → `AwaitingCard` → (card signed for the binding,
 `Finalized{card_bytes}`. Any state → `Failed(reason)` with `PollingTimedOut`,
 `HandshakeFailed` (bad length, non-contributory key, or an invalid or
 reflected SPAKE2 message), `DecryptError`, `DepositRejected` (any
-`RelayEscrowFailed`, whatever its gate) or `Cancelled`. Terminal states
+`RelayEscrowFailed`, whatever its gate) or `Cancelled`; `AwaitingCard` →
+`Failed(OwnCard)` (A12). Terminal states
 ignore every further event.
 
 Responder (`LinkResponderState`), which exists only once the code is typed:
@@ -333,10 +352,11 @@ Responder (`LinkResponderState`), which exists only once the code is typed:
 (card signed for the binding, `deposit_card`) → `Polling` →
 (`RelayEscrowReady` on `G`) → `Retrieving` → `Finalized{card_bytes}`; failures
 `PollingTimedOut`, `HandshakeFailed`, `DecryptError`, `DepositRejected`,
-`LinkAlreadyUsed`, `Cancelled`. `LinkAlreadyUsed` means the `epk` deposit found
+`LinkAlreadyUsed`, `Cancelled`, and `OwnCard` from `AwaitingCard` (A12).
+`LinkAlreadyUsed` means the `epk` deposit found
 its slot taken (A5). `DepositRejected` means the relay refused any other
-request on the handshake gate or on `G`: a card over the blob limit, or the
-relay at capacity.
+request on the handshake gate or on `G`: a card over the blob limit, which
+a sender that makes A12's checks does not send, or the relay at capacity.
 
 Both sessions ignore ready and blob events for gates they do not own;
 only the responder also filters `RelayEscrowFailed` to its two gates. Both
@@ -369,6 +389,10 @@ result is the contact created in A10.
   completion fails; no contact is created.
 - Self-exchange, or a payload without a registry received by a build
   with the notice core: refused before any write.
+- Own card that cannot be signed, that its own parse refuses, or that
+  is over the deposit limit once sealed: `card_unsigned`,
+  `card_refused`, `card_too_large` (A12), terminal, before any card
+  deposit.
 
 ### Security considerations
 
