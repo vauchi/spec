@@ -12,7 +12,10 @@
 > (E), the duress unlock (F), and the card with its visibility and
 > trust rules (G). Claims backed: [S10](../claims.md),
 > [S12](../claims.md), [S13](../claims.md), [S14](../claims.md),
-> [S15](../claims.md).
+> [S15](../claims.md). Proposed and not built: the registry broadcast
+> of version 4 (A4b), the custody of root and ordinary devices (A7) and
+> the device link of version 3 (E6), which [S20](../claims.md) would
+> rest on.
 
 ## Goal
 
@@ -100,6 +103,82 @@ and leaves the signature to the caller. No index is stored in an
 entry: the next index is the number of devices ever registered,
 revoked ones included, so an index is never reused.
 
+**A4b. Registry broadcast** (`RegistryBroadcast`, Core `e4d4fdf6a`).
+What contacts receive: the registry's active devices that are not
+pending, as JSON of at most 8192 bytes (at most 10 devices), each
+entry its device id, exchange key and, when named, its signing key,
+notice cohort and capability revision; the registry version; a
+timestamp; the identity's signature (hex); and, when a device signed
+it, that device's id and a 64-byte device signature. The identity
+signs
+
+```text
+prefix || version as LE u64 || timestamp as LE u64 || count as LE u32
+|| for each device: device_id || exchange_public_key
+                    [|| key marker(1) || signing key or 32 zero bytes]
+                    [|| revision as LE u64 || cohort marker(1) || cohort as LE u32]
+```
+
+with the prefix `BROADCAST:`, `BROADCAST-V2:` once any device names a
+signing key (and the first bracket for every entry), or `BROADCAST-V3:`
+once any names a cohort or revision (and both brackets). The device
+signs `"BROADCAST-DEVICE-V1:" || signer device id || identity signature
+|| the identity's signed bytes` (`verify_device_signed`), and a receiver
+refuses a device key that differs from one it pinned
+(`verify_against_pinned`).
+
+*Broadcast version 4 (proposed, not built; Social Recovery D1).* The
+root's broadcast also names the identity's next-key commitment, and
+this is the only place a commitment travels. The identity signs
+
+```text
+"BROADCAST-V4:" || version as LE u64 || timestamp as LE u64
+|| commitment(33) || count as LE u32
+|| for each device: device_id || exchange_public_key
+                    || key marker(1) || signing key or 32 zero bytes
+                    || revision as LE u64 || cohort marker(1) || cohort as LE u32
+```
+
+where `commitment` is Social Recovery D1's `alg(1) || digest(32)`;
+every entry has the fixed width of version 3, whatever it names. The
+JSON gains two members, the algorithm byte as a number and the digest
+as 64 lower-case hex digits, like the identity signature
+(provisional):
+
+```text
+"next_key_alg": 1, "next_key_digest": "<64 hex digits>"
+```
+
+Every broadcast this revision writes is version 4. A receiver MUST
+refuse, keeping the registry, pins and commitment it held:
+
+- a broadcast without the two members, or signed under another prefix
+  (versions 1 to 3);
+- an algorithm byte other than `0x01`, before reading the digest as
+  anything (Social Recovery D1);
+- an identity signature that does not verify under the identity key the
+  receiver expects for that path;
+- no signing device, a signing device that is not active in the
+  broadcast or names no signing key, a device signature that does not
+  verify, or a device key that differs from one it pinned;
+- a commitment that differs from the one it holds for that identity.
+
+When it holds no commitment for the identity, it stores the
+broadcast's only on the save of an in-person Hover exchange (In-Person
+Exchange E12); a broadcast that arrives any other way (a registry push,
+a sibling's sync item) leaves it without one. The version and freshness
+rules of each path apply as before. A broadcast signed by a retired key
+is dropped (Social Recovery D11).
+
+*The counter-signature.* The device signature keeps its construction:
+under version 4 it covers the version 4 signed bytes. Any active device
+the broadcast names MAY add it to a broadcast the root authored: an
+ordinary device (A7) carries the root's latest broadcast with every
+member unchanged except the signing device's id and the device
+signature, which are its own. It never authors a broadcast and never
+signs a registry. A receiver checks a carried broadcast exactly as one
+the root counter-signed itself.
+
 **A5. Storage keys** (`ShreddingMasterKey`).
 
 ```text
@@ -145,15 +224,87 @@ zero salt of 32 bytes; a salt is passed only where the text says so.
 Every info string is unique to one purpose (ADR-007); changing an
 input's meaning bumps the version in the string.
 
+**A7. Custody: root and ordinary devices** (proposed, not built;
+vauchi/private#1098, SC-77; owner decision 2026-12-11). Everything
+above describes a **root device**: the install that creates the
+identity (A1) or restores it from a backup (D). A root keeps the seed
+and what A2 to A5 derive from it, as today, and its stored identity
+stays byte-identical, so an upgraded install keeps its identity and
+contacts. It also holds its own random device signing key (ADR-079),
+the next seed when D2 of Social Recovery allows it, and the identity's
+next-key commitment, which it names in every broadcast it signs (A4b).
+A root restored from a backup holds no next seed; how the backup
+carries the commitment it must keep naming is not fixed by this
+revision.
+
+An **ordinary device** joins by a device link of version 3 (E6) and
+holds:
+
+- the identity's public key, and no secret of the identity;
+- its own device id, 32 random bytes, and its own X25519 device
+  exchange key pair and Ed25519 device signing key, made at random on
+  the device, not derived from a seed (A3 does not apply);
+- a storage master key of 32 random bytes made at adoption, kept and
+  used as A5 says (SEK and FKEK derive from it as before);
+- a notice group secret of 32 random bytes made at adoption, which
+  takes the seed's place as the input key of the notice group id (Notice
+  Core, section 4);
+- the registry and the root's latest broadcast (A4b), and the contacts
+  and own state the link's snapshot carried.
+
+It MUST NOT hold, at rest or in memory, the seed, the identity signing
+key, the identity exchange secret, the next seed, or any stored value
+from which one of them can be computed. Its stored identity is a
+tagged variant of the identity record, which a root never writes; its
+encoding is not fixed by this revision.
+
+An ordinary device signs only with its device key: its card bodies
+(Notice Core section 4, format 2), the proof in its Hover payloads
+(In-Person Exchange E12), its own-device stream (Card Update and Sync
+E2, unchanged), and its counter-signature on the root's broadcast
+(A4b). It adopts a newer registry and broadcast from a sibling only
+when the identity key signed both, the registry's version is higher
+than the one it holds, and every device the held registry lists as
+revoked is still revoked in the new one; otherwise it refuses them and
+keeps what it held.
+
+**Root-only acts.** An ordinary device MUST refuse each of these, with
+the error that it is not a root, changing nothing and sending nothing:
+being the host of a device link (E); revoking a device, itself
+included (A4); signing a registry or authoring a broadcast (A4, A4b);
+designating a guardian or handing back a guardian share (Social
+Recovery A); making a backup of any kind (D); deleting the identity,
+with the identity revocation it sends (C, Social Recovery C); making a
+move, or making, opening or replacing a next seed (Social Recovery D2,
+D6). Wiping its own storage (C) is not an act of the identity and
+stays possible (provisional).
+
+Glance's Bluetooth handshake and the relay-mediated exchange use the
+identity's X25519 exchange key (A2), which an ordinary device does not
+hold. Which exchange modes an ordinary device offers in the first
+release is an open owner decision (vauchi/private#1572); the design
+proposes Hover alone, refused in Core and not only hidden in a shell.
+
 ### Security considerations
 
 - The seed is the identity. Anyone who holds it holds every key, past
   and future, on every device index; A3 means a linked device is a
   full copy, not a sub-identity (see E and [S15](../claims.md)).
-  Per-device subkeys that would contain a leak are tracked work. After a
-  leak the remedy is a move to the pre-committed next key (Social
-  Recovery D, ADR-083, proposed), whose commitment every in-person
-  exchange carries (Social Recovery D1).
+  A device linked by version 3 (E6, A7, proposed) would hold no seed;
+  until that ships every linked device is a full copy. After a leak the
+  remedy is a move to the pre-committed next key (Social Recovery D,
+  ADR-083, proposed), whose commitment travels in the root's broadcast
+  (A4b) and reaches a contact at an in-person Hover exchange (Social
+  Recovery D1).
+- With no expiry on a broadcast, a revoked ordinary device can still
+  meet a new contact with its old broadcast, for as long as it likes;
+  existing contacts refuse it once they hold the newer registry.
+  Accepted for the first release (owner, 2026-12-11); an expiry the
+  root renews is later work.
+- After a move the owner links the other devices again (Social
+  Recovery D6). Installs linked by version 2 keep their seed until they
+  are reset; before the first release every install can be reset, and
+  no demotion of a linked device to an ordinary one is specified.
 - A restore from an identity backup (D1) or a full backup (D4) joins
   the identity as a new device with a random device index, so two
   installs restored from one backup are two devices to the protocol,
@@ -621,6 +772,89 @@ as active with the signing key it generated (E2), as
 `DeviceKeyRefused`; `adopt_device_link_response` does not verify the
 registry again.
 
+**E6. Version 3** (proposed, not built; vauchi/private#1098, SC-77). A
+link that sends no seed: the joiner becomes an ordinary device (A7). It
+replaces version 2 in the QR, the request and the response; a version 2
+QR, request or response is refused as another version, and nothing is
+read after the version byte. Today's response is the control response
+of Core `e4d4fdf6a` (`DeviceLinkControlResponse`, `channel.rs`): E4's
+fields and a snapshot manifest, with the snapshot pulled in encrypted
+parts afterwards. Version 3 changes only what is written below; the
+QR's lifetime, the rendezvous, the refusal channel, the control and
+part keys and the snapshot's parts and digest stay as in version 2.
+
+*QR.* `"WBDL" || 0x03 || id(32) || lk(32) || t(8) || sig_id(64)`,
+141 bytes, `sig_id` over `0x03 || id || lk || t`.
+
+*Request*, encrypted under the link key as E2:
+
+```text
+0x03 || name_len LE u32 || name || nonce(32) || device_id(32)
+     || ek(32) || dk(32) || timestamp LE u64
+```
+
+`device_id`, `ek` and `dk` are the joiner's own device id,
+X25519 device exchange key and Ed25519 device signing key, all made at
+random on the joiner (A7). The host MUST refuse the request, register
+nothing and send nothing back, for any reason E2 gives, and when
+`device_id` is all zero bytes or is one the registry already names,
+revoked devices included, or when `ek` has small order (its
+X25519 result with any key is all zero) or is one the registry already
+names (provisional).
+
+*Confirmation code.* It covers every key the host will register:
+
+```text
+code = u32_be(HMAC-SHA256(HKDF(lk, "vauchi-device-link-confirm-code-v2"),
+                          nonce || device_id || ek || dk)[0..4])
+       mod 1_000_000, shown as "ddd-ddd"
+```
+
+so that someone holding the link key cannot replace the joiner's device
+id or exchange key without changing the code (provisional). The
+proximity proof is E3's. The host MUST NOT register the joiner without
+it.
+
+*Control response*, encrypted as in version 2:
+
+```text
+0x03 || id(32) || name_len LE u32 || name
+     || registry_len LE u32 || registry || broadcast_len LE u32 || broadcast
+     || part_count LE u16 || snapshot_len LE u32 || compressed_len LE u32
+     || snapshot_sha256(32) || picture_count LE u32 || channel_key(32)
+     || code_len LE u32 || code || [completion_len LE u32 || completion]
+```
+
+`id` is the identity's public key, in the place where version 2 sends
+the seed, and there is no device number: the joiner's device id is its
+own. `registry` is the signed registry (A4) and `broadcast` the root's
+broadcast of version 4 (A4b) that names the joiner, each JSON of at
+most 8192 bytes. The two travel as separate fields, so each keeps its
+own bound (provisional; the design asks for the size to be measured).
+The manifest's fields and bounds are version 2's, the completion code
+optional as there.
+
+*Adoption.* The joiner MUST check, in this order, and at the first
+failure adopt nothing and keep no identity:
+
+1. version 3, the exact layout, the manifest's bounds, and each JSON
+   within 8192 bytes;
+2. `id` is the QR's identity key (`IdentityMismatch`);
+3. the registry's signature verifies under `id`, and the registry names
+   this device as active and not pending, with the `device_id`,
+   `ek` and `dk` it sent;
+4. the broadcast passes A4b's checks under `id`, has the registry's
+   version, and names this device as active with the same keys;
+5. it has no identity yet.
+
+It then saves, in **one transaction** as E5 does, the ordinary identity
+(the identity key, its own keys, a storage master key and a notice
+group secret made now, A7), the registry, the broadcast, and the
+snapshot once its parts and digest check. A contact the snapshot lists
+under a retired key is not created (Social Recovery D11). The host
+saves the registry naming the joiner and the new broadcast before it
+sends the response, as in version 2.
+
 ### State machine
 
 Host (`DeviceLinkInitiatorMachine`): `Preparing` → `AwaitingClaim` →
@@ -650,6 +884,14 @@ failed joiner could be registered.
   device as active with its key: `DeviceKeyRefused`, nothing adopted.
 - Response lost: the host has registered a device that holds no seed;
   the owner revokes it (A4).
+- Version 3 (E6, proposed): a version 2 QR, request or response is
+  refused as another version. A request whose device id or exchange key
+  is unusable or already registered registers nothing and sends nothing
+  back. An identity key that is not the QR's, a registry or broadcast
+  that does not verify under it or does not name this device with the
+  keys it sent: nothing adopted.
+- On an ordinary device (A7, proposed), a root-only act is refused with
+  the error that it is not a root, and nothing changes.
 
 ### Security considerations
 
@@ -669,6 +911,14 @@ failed joiner could be registered.
   HMACs.
 - The seed in E4 is the whole identity (A). A compromised new device
   can derive every device's keys.
+- Under version 3 (E6, proposed) no seed travels. A photographed QR,
+  together with access to the relay, still opens the control response
+  and with its channel key the snapshot, which carries every contact's
+  shared key; it no longer gives the identity. A device the attacker
+  gets registered is an ordinary device: it cannot link, revoke or sign
+  a registry (A7), and the owner revokes it. Until then, and with no
+  expiry on a broadcast, it can meet new contacts (A, security
+  considerations).
 
 ### Vectors
 
