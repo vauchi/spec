@@ -67,8 +67,11 @@ confirmation escrow gate and slots
 `link_exchange` is one link exchange of Link and Relay-Mediated
 Exchange A1 to A10: the link built from a fixed nonce and ephemeral
 key, the three nonce-derived slots, the escrow gate, slots and card
-key from the responder's DH and a fixed PAKE key, the card payload for a card with a fixed
-id signed for the link's nonce and both ephemeral keys, and the shared
+key from the responder's DH and a fixed PAKE key, the card payload of
+version 4 for a card with a fixed
+id signed for the link's nonce and both ephemeral keys, carrying a
+registry of one device in cohort 1 whose key comes from a fixed seed,
+with that device's proof over the payload, and the shared
 key the two fresh exchange keys give
 (`link_exchange_vector_matches_the_url_slots_escrow_payload_and_shared_key`,
 which also opens a card sealed by `EscrowKeys` with the recorded card

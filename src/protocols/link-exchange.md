@@ -461,7 +461,8 @@ result is the contact created in A10.
 to end: the link of A1 from a fixed nonce and ephemeral key, the
 three slots of A2, the escrow gate, slots and card key of A4 under
 both roles from a fixed `K_pake`, the signed payload of A9 byte for
-byte, and the shared key of A10 from both sides. SPAKE2 itself is not
+byte, with its registry and device proof, and the shared key of A10
+from both sides. SPAKE2 itself is not
 vectored: its scalar comes from the CSPRNG, so tests run the two real sides
 against each other instead.
 
