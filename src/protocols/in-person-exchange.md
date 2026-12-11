@@ -1267,7 +1267,7 @@ and its store is unchanged.
 6. The card parses, has at most 200 fields, and every field validates.
 7. The chain passes both phases of Social Recovery D7, with `F` the
    broadcast's commitment, including D7's check after the last step; for
-   an empty chain only that check runs. A contact the receiver has
+   an empty chain only phase one's rules 2 and 6 and that check run. A contact the receiver has
    blocked, held under `id` or matched by the plan, fails here, before
    any confirm. A failure at D7's phase two, step 1, fails with its own
    reason, two successors, and Core tells the person so and offers to

@@ -972,11 +972,14 @@ and its broadcast's commitment `F`:
    has D6's layout: the magic `VMV2`, `alg = 0x01`, a key length of 32,
    a `following` whose algorithm byte is `0x01`, and a signature length
    of 64. Any other `alg` is refused before the key is read (D1).
-2. Each `k_i` is the canonical encoding of an Ed25519 point that does not
-   have small order, and the `k_i` are pairwise distinct.
+2. Each `k_i`, and `id`, is the canonical encoding of an Ed25519 point
+   that does not have small order, and the `k_i` are pairwise distinct.
 3. Each `sig_i` verifies under `k_i` over `move_i`'s signed bytes `m`.
 4. For `i` from 1 to `n − 1`, `f_i` equals `commit(k_(i+1))`.
 5. When `n > 0`: `k_n = id` and `f_n = F`.
+6. `F` is not `commit(id)` and not `commit(k_i)` for any `i`: the next
+   move it names would reveal a key already revealed, which rule 2
+   refuses, so the identity could not move again (provisional).
 
 *Phase two*, for `j` from 1 to `n`, on `W`:
 
