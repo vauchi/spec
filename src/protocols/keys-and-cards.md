@@ -161,7 +161,10 @@ refuse, keeping the registry, pins and commitment it held:
 - no signing device, a signing device that is not active in the
   broadcast or names no signing key, a device signature that does not
   verify, or a device key that differs from one it pinned;
-- a commitment that differs from the one it holds for that identity.
+- a commitment that differs from the one it holds for that identity;
+  for the broadcast of a Hover payload this comparison is made after the
+  payload's chain is planned (Social Recovery D7), so that a contact
+  that just moved is compared with the commitment it moved to.
 
 When it holds no commitment for the identity, it stores the
 broadcast's only on the save of an in-person Hover exchange (In-Person
@@ -249,8 +252,9 @@ holds:
 - a notice group secret of 32 random bytes made at adoption, which
   takes the seed's place as the input key of the notice group id (Notice
   Core, section 4);
-- the registry and the root's latest broadcast (A4b), and the contacts
-  and own state the link's snapshot carried.
+- the registry and the root's latest broadcast (A4b), the identity's
+  chain of moves (Social Recovery D6), and the contacts and own state
+  the link's snapshot carried.
 
 It MUST NOT hold, at rest or in memory, the seed, the identity signing
 key, the identity exchange secret, the next seed, or any stored value
@@ -262,11 +266,18 @@ An ordinary device signs only with its device key: its card bodies
 (Notice Core section 4, format 2), the proof in its Hover payloads
 (In-Person Exchange E12), its own-device stream (Card Update and Sync
 E2, unchanged), and its counter-signature on the root's broadcast
-(A4b). It adopts a newer registry and broadcast from a sibling only
-when the identity key signed both, the registry's version is higher
-than the one it holds, and every device the held registry lists as
-revoked is still revoked in the new one; otherwise it refuses them and
-keeps what it held.
+(A4b). It adopts a registry and broadcast from a sibling only as a
+pair, when:
+
+1. the identity key signed both;
+2. the registry's version is higher than the one it holds;
+3. every device the held registry lists as revoked is still revoked in
+   the new one;
+4. the broadcast's version is not lower than the new registry's, so
+   that it never carries a broadcast older than the registry it holds.
+
+Otherwise it refuses the pair whole and keeps the registry and the
+broadcast it held.
 
 **Root-only acts.** An ordinary device MUST refuse each of these, with
 the error that it is not a root, changing nothing and sending nothing:
@@ -810,8 +821,12 @@ code = u32_be(HMAC-SHA256(HKDF(lk, "vauchi-device-link-confirm-code-v2"),
        mod 1_000_000, shown as "ddd-ddd"
 ```
 
-so that someone holding the link key cannot replace the joiner's device
-id or exchange key without changing the code (provisional). The
+so that the code depends on the device id and exchange key as well as
+the nonce and signing key (provisional). It binds them only as far as a
+six-digit comparison can: a request that changes any of them shows a
+matching code by chance once in a million, and someone holding the link
+key can search about a million requests for one that matches, as for
+version 2 (security considerations). The
 proximity proof is E3's. The host MUST NOT register the joiner without
 it.
 
@@ -820,6 +835,7 @@ it.
 ```text
 0x03 || id(32) || name_len LE u32 || name
      || registry_len LE u32 || registry || broadcast_len LE u32 || broadcast
+     || chain_len LE u32 || chain
      || part_count LE u16 || snapshot_len LE u32 || compressed_len LE u32
      || snapshot_sha256(32) || picture_count LE u32 || channel_key(32)
      || code_len LE u32 || code || [completion_len LE u32 || completion]
@@ -831,26 +847,31 @@ own. `registry` is the signed registry (A4) and `broadcast` the root's
 broadcast of version 4 (A4b) that names the joiner, each JSON of at
 most 8192 bytes. The two travel as separate fields, so each keeps its
 own bound (provisional; the design asks for the size to be measured).
-The manifest's fields and bounds are version 2's, the completion code
+`chain` is the identity's chain of moves (Social Recovery D6), at most
+4,096 bytes, empty for an identity that never moved, so that the joiner
+carries it in its Hover payloads (In-Person Exchange E12). The
+manifest's fields and bounds are version 2's, the completion code
 optional as there.
 
 *Adoption.* The joiner MUST check, in this order, and at the first
 failure adopt nothing and keep no identity:
 
-1. version 3, the exact layout, the manifest's bounds, and each JSON
-   within 8192 bytes;
+1. version 3, the exact layout, the manifest's bounds, each JSON within
+   8192 bytes, and a chain within 4,096 bytes;
 2. `id` is the QR's identity key (`IdentityMismatch`);
 3. the registry's signature verifies under `id`, and the registry names
    this device as active and not pending, with the `device_id`,
    `ek` and `dk` it sent;
 4. the broadcast passes A4b's checks under `id`, has the registry's
    version, and names this device as active with the same keys;
-5. it has no identity yet.
+5. the chain passes phase one of Social Recovery D7, with `id` and the
+   broadcast's commitment;
+6. it has no identity yet.
 
 It then saves, in **one transaction** as E5 does, the ordinary identity
 (the identity key, its own keys, a storage master key and a notice
-group secret made now, A7), the registry, the broadcast, and the
-snapshot once its parts and digest check. A contact the snapshot lists
+group secret made now, A7), the registry, the broadcast, the chain,
+and the snapshot once its parts and digest check. A contact the snapshot lists
 under a retired key is not created (Social Recovery D11). The host
 saves the registry naming the joiner and the new broadcast before it
 sends the response, as in version 2.
@@ -889,7 +910,8 @@ failed joiner could be registered.
   is unusable or already registered registers nothing and sends nothing
   back. An identity key that is not the QR's, a registry or broadcast
   that does not verify under it or does not name this device with the
-  keys it sent: nothing adopted.
+  keys it sent, or a chain that fails phase one of Social Recovery D7:
+  nothing adopted.
 - On an ordinary device (A7, proposed), a root-only act is refused with
   the error that it is not a root, and nothing changes.
 
