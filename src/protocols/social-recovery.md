@@ -845,18 +845,31 @@ with a broadcast that names another). It changes only through a move
 **D2. The next seed.** The next key is the Ed25519 key pair whose
 secret is a 32-byte next seed, with no derivation, as the identity key
 is the seed's (Keys and Cards A2); a move makes the next seed the
-identity seed. The root device that made it keeps it only when the
-install has an app password: wrapped with XChaCha20-Poly1305 under a
-key from Argon2id over the app password, with a random 16-byte salt
-and the parameters of the backup key (Keys and Cards B3, provisional).
+identity seed. The root device makes it when the identity is made and
+keeps it in one home, chosen by what the install has (provisional):
+
+- **An app password**: wrapped with XChaCha20-Poly1305 under a key from
+  Argon2id over the app password, with a random 16-byte salt and the
+  parameters of the backup key (Keys and Cards B3). Opening it needs
+  the app password and is refused in a duress session.
+- **No app password, and a hardware shell that seals a user-presence
+  secret** (`CreateUserPresenceSecret`, `RevealUserPresenceSecret`):
+  wrapped with XChaCha20-Poly1305 under a key from HKDF-SHA256 over
+  that secret, with an info string of its own. Opening it needs the
+  device unlock, so whoever can unlock the device can move the
+  identity. Such an install has no duress mode. A first app password
+  set later moves the seed to the first home.
+- **No app password, and a session keyring** (Linux, Windows): the seed
+  is an entry in the keyring. It is readable by the user's other
+  programs and may be in a profile backup: the one accepted exception
+  to the rule below.
+
 It MUST NOT enter a backup, a device link, device sync or the duress
-mask; opening it needs the app password and is refused in a duress
-session. An install without an app password keeps no next seed, only
-its commitment, and moves from the paper sheet alone (D10). In neither
-case does the current key grant a move. **Later**: a second lock, a
-non-exportable hardware key the hardware shell holds
-(`CreateUserPresenceSecret`, `RevealUserPresenceSecret`); a desktop
-without a hardware keystore would keep the first lock alone.
+mask. An install with none of these homes makes no next seed and names
+no commitment. Neither does a root restored from a backup (Keys and
+Cards A7) or a linked device. In no case does the current key grant a
+move. **Later**: for an install with an app password, a second lock
+under the hardware key.
 
 **D3. Share blobs (later, not in the first release).** The next seed
 and the backup key are split with Shamir at the social-recovery
