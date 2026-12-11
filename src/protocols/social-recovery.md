@@ -1110,8 +1110,11 @@ first failure:
 1. Phase one of D7 over the item's chain, with `id` the payload's
    identity key and `F` the broadcast's commitment; Keys and Cards A4b's
    checks of the broadcast under `id`; and `id` is neither the
-   sibling's own identity nor a key it retired (In-Person Exchange E12,
-   check 5).
+   sibling's own identity, nor a key it retired (In-Person Exchange E12,
+   check 5), nor a key whose identity revocation it received (C): the
+   tombstone refuses the key's items as it does its updates, so an item
+   from before the revocation, late or replayed, does not bring the
+   contact back.
 2. Phase two of D7 over the moves the sibling does not already keep with
    the same `following`, and its check after the last `j`. When it keeps
    them all (a replay, or the sibling met the peer itself), no move

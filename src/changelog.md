@@ -39,7 +39,8 @@ Each spec tag maps to the Core commit it was extracted from.
   devices leave them on different keys, and so do two successors for
   one key or a copied commitment pinned at one of them, even under one
   commitment. The two-successors offer says either may be the owner and
-  asks for a new exchange only in person.
+  asks for a new exchange only in person. A sibling drops an item under
+  a key whose identity revocation it received.
 
 - One format revision for linked devices without the seed and the
   next-key commitment, proposed and not built (owner decision
