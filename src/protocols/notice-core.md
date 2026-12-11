@@ -597,7 +597,7 @@ and is not a protocol version.
 
 A card update's body is the card as one of S's groups sees it,
 serialised by Core, with inside it an opaque 16-byte group ID, a
-32-bit version and the sender's identity signature. It is whole, not a
+32-bit version and the sender's signatures (the card body, below). It is whole, not a
 difference from an earlier card, so a receiver may skip edits. One
 update key belongs to one group and one version. A contact is in at
 most 32 groups; S refuses a 33rd. When the contact leaves a group, S
@@ -703,8 +703,8 @@ commitments.
   `count` and `length`, and if its hash matches the one record 0
   carries for it. Anything else is ignored and changes nothing.
 - When all `count` chunks are held: join them and take the body after
-  the hashes, cut to `length`, and check the signature under the
-  sender's identity key. It passes: hand the body to Core, add the
+  the hashes, cut to `length`, and check the signatures of the card
+  body (below). It passes: hand the body to Core, add the
   commitment to the installed list, erase the entry, its update key and
   its chunks. It fails: erase the entry, its key and its chunks.
 - An entry whose time is 21 days old is erased with its key and
@@ -715,6 +715,49 @@ commitments.
 Core keeps, per sender and group ID, the body with the highest
 version; how it shows several group bodies as one card, and what it
 does with two different bodies of one version, are Core's.
+
+**The card body** (`SignedCard`, `notice/card.rs`, Core `e4d4fdf6a`).
+A JSON object with no unknown member: `format`, `revision` (the 32-bit
+version, never 0), `group` (32 hex digits), `device` (the sending
+device's id, 64 hex digits), `card` (the shared card's JSON; the whole
+body is at most 3,984 bytes), and two signatures, each 128 hex digits.
+Format 1, today's, binds
+
+```text
+m = "Vauchi_Notice_Card_v1" || owner(32) || device(32) || group(16)
+    || revision as BE u32 || SHA-256(card)
+identity_signature = Ed25519_identity(m)
+device_signature   = Ed25519_device("Vauchi_Notice_Card_Device_v1" || m || identity_signature)
+```
+
+and the receiver checks the identity signature under the owner's key
+it pinned and the device signature under the key the held registry
+gives the device. The group ID is
+`HKDF(seed, "Vauchi_Notice_Group_Id_v1" || device id || the sorted
+SHA-256 of each visible field's id)`, 16 bytes, so it is per device.
+
+*Format 2* (proposed, not built; vauchi/private#1098, SC-77). The
+device signature alone, over the same binding:
+
+```text
+m2 = "Vauchi_Notice_Card_v2" || owner(32) || device(32) || group(16)
+     || revision as BE u32 || SHA-256(card)
+device_signature = Ed25519_device(m2)
+```
+
+The object is format 1's with `format` 2 and without
+`identity_signature`; a body that carries that member is refused as an
+unknown member. A receiver MUST refuse format 1 and every format but 2,
+a revision of 0, a `device` other than the device it read the body
+for, and a device signature that does not verify under the signing key
+that the registry it holds for the owner, signed by the owner's
+identity key, names for that device as active. A refused body is
+erased as a body whose signature fails is (Reading, above); the card,
+version and registry the receiver held stay as they were. The group ID
+keeps its derivation; on an ordinary device (Keys and Cards A7) the
+device's random 32-byte notice group secret takes the seed's place as
+the input key, and a root keeps the seed. The label of `m2` is new so
+that no format 1 message can be read as format 2 (provisional).
 
 ## 5. What each device stores
 
