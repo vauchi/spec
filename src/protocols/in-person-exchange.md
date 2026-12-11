@@ -1229,6 +1229,17 @@ does not retain historical capability revisions after removal of an
 entry. An unannounced sibling's metadata is retained without making that
 sibling ready for delivery, as required by E3.
 
+A registry carried at the version already held for the contact follows
+one rule in Hover, Glance (B12) and Link (Link and Relay-Mediated
+Exchange A10) (`save_exchange_registry`). Its active device entries
+MUST equal the held ones, keys, cohorts and revisions included, or the
+save fails, whether or not pins are held. With device-key pins held, every device's key
+MUST equal its pin, and nothing is written. With none held, as in an
+install upgraded across storage migration v119, which created the pins
+table empty, the save verifies the registry as a push of that version
+is verified, pins the keys it names and keeps the registry it held
+(`pin_a_re_sent_held_version`).
+
 What a repeat exchange does follows from the two statements of E7
 (`multi_stage_reconnect.rs`):
 
