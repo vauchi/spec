@@ -319,7 +319,7 @@ exchange, not this one.
 The displayer shows a QR; the scanner reads it, connects over
 Bluetooth Low Energy to the device whose advertisement the QR
 predicts, and the two run an encrypted four-phase handshake that
-carries the full cards. The handshake is also what the radio-only
+carries the full cards and each side's device registry. The handshake is also what the radio-only
 modes run, without the QR pins.
 
 ### Message flow
@@ -330,30 +330,31 @@ Displayer D                                              Scanner S
   | advertises service UUID + prefix(attempt_D), attempt_D = HKDF(token, "vauchi-ble-attempt-token-v1")
   |                                      scan QR_D: pin id_D, x_D, nonce = HKDF(token, "...oob-nonce-v1")[0..16]
   |                                      connect only to an advert whose bytes prefix attempt_D
-  |<---- 1 KeyOffer(0x04, id_S, x_S, e_S, n_S, t_S, nonce) ------------- CHAR_HANDSHAKE_WRITE
+  |<---- 1 KeyOffer(0x05, id_S, x_S, e_S, n_S, t_S, nonce) ------------- CHAR_HANDSHAKE_WRITE
   | checks id_S? x_S? nonce == required; derives SK
-  |----- 2 KeyAck(0x04, id_D, x_D, e_D, n_D, c_D, t_D) ----------------> CHAR_HANDSHAKE_NOTIFY
-  |----- 2 Enc(SK, card_D; AAD id_D||id_S||t_D) ----------------------> CHAR_DATA_NOTIFY (chunked)
-  |                                      c_D == SHA-256(ciphertext)? derive SK, decrypt card_D
-  |<---- 3 c_S = SHA-256(Enc(SK, card_S; AAD id_S||id_D||t_S)) -------- CHAR_HANDSHAKE_WRITE
-  |<---- 3 Enc(SK, card_S) --------------------------------------------- CHAR_DATA_WRITE
-  | c_S matches? decrypt card_S; reveal = c_D
+  |----- 2 KeyAck(0x05, id_D, x_D, e_D, n_D, c_D, t_D) ----------------> CHAR_HANDSHAKE_NOTIFY
+  |----- 2 Enc(SK, env_D; AAD id_D||id_S||t_D) -----------------------> CHAR_DATA_NOTIFY (chunked)
+  |                                      c_D == SHA-256(ciphertext)? derive SK, open env_D
+  |<---- 3 c_S = SHA-256(Enc(SK, env_S; AAD id_S||id_D||t_S)) --------- CHAR_HANDSHAKE_WRITE
+  |<---- 3 Enc(SK, env_S) ---------------------------------------------- CHAR_DATA_WRITE
+  | c_S matches? open env_S; reveal = c_D
   |----- 4 reveal ------------------------------------------------------> CHAR_HANDSHAKE_NOTIFY
   |                                      reveal == c_D? complete
-  | both persist the contact with SK; the initiator then sends the reciprocity ack (D)
+  | both persist the contact with SK and the peer's registry; the initiator then sends the reciprocity ack (D)
 ```
 
 `x_*` are the two sides' identity exchange keys, `e_*` fresh per-session
 ephemeral keys, `n_*` 16-byte nonces, `t_*` Unix timestamps, `c_*`
-commitments.
+commitments, and `env_*` each side's card envelope: its card, its
+signed device registry and a device proof over this handshake (B11).
 
 ### Normative operations
 
 Source: `vauchi-core/src/exchange/oob_bootstrap.rs`,
 `exchange_payload.rs`, `ble_advertisement.rs`, `ble_handshake.rs`,
-`ble_payload.rs`, `ble.rs`; orchestration
-`vauchi-app/src/ui/app_engine/glance.rs`,
-`ui/app_engine/ble_handshake.rs`,
+`ble_envelope.rs`, `registry_bootstrap.rs`, `ble_payload.rs`, `ble.rs`;
+orchestration `vauchi-app/src/ui/app_engine/glance.rs`,
+`ui/app_engine/ble_handshake.rs`, `ui/app_engine/ble_registry.rs`,
 `orchestrator/ble_handshake_machine.rs`.
 
 **B1. OOB bootstrap QR** (`OobBootstrapQr::generate`). The displayer
@@ -416,19 +417,23 @@ inbound link; an offer on its own outbound link is ignored
 **B4. KeyOffer** (`create_key_offer`), 137 bytes:
 
 ```text
-0x04 || id_S(32) || x_S(32) || e_S(32) || n_S(16) || t_S(8, BE) || echo(16)
+0x05 || id_S(32) || x_S(32) || e_S(32) || n_S(16) || t_S(8, BE) || echo(16)
 ```
 
 `echo` is the OOB nonce the scanner derived from the QR, or 16 zero
 bytes when the session was not bootstrapped by a QR or tap. Written
-to `CHAR_HANDSHAKE_WRITE` (`…ef1234567894`).
+to `CHAR_HANDSHAKE_WRITE` (`…ef1234567894`). Before it builds the
+offer, the initiator MUST refuse to start when its own sealed envelope
+would exceed the transfer limit of B11 (`BleCardTooLarge`), so nothing
+is sent.
 
 **B5. Responder on KeyOffer** (`process_key_offer`). The checks run in
 this order, each before any key derivation, with constant-time
-comparisons: state `Idle`; length at least 137 (`InvalidBleFormat`;
+comparisons: state `Idle`; its own sealed envelope within the transfer
+limit of B11 (`BleCardTooLarge`); length at least 137 (`InvalidBleFormat`;
 bytes past 137 are accepted and ignored, as are bytes past 153 in the
 KeyAck of B7, vauchi/private#949);
-version 0x04 (`InvalidProtocolVersion`); `id_S` not our own
+version 0x05 (`InvalidProtocolVersion`); `id_S` not our own
 (`SelfExchange`); `id_S` equals the pinned identity, if one is pinned
 (`IdentityMismatch`); `x_S` equals the pinned exchange key, if one is
 pinned (`ExchangeKeyMismatch`); `echo` equals the required nonce, if
@@ -439,12 +444,13 @@ vauchi/private#892); `now - t_S ≤ 60` with saturating
 subtraction, and, when a nonce is required, `now - t_D ≤ 60` on the
 responder's own stamp, so the connector's unsigned `t_S` cannot reopen
 a Glance QR's window (`BleExpired`, vauchi/private#948); `exchange_id = SHA-256(id_S || e_S)` not
-already completed. Then the responder derives `SK` (B6), encrypts its
-card with AAD `id_D || id_S || t_D`, computes `c_D = SHA-256(ciphertext)`
+already completed. Then the responder derives `SK` (B6) and the
+transcript (B11), seals its envelope (B11), encrypts it with AAD
+`id_D || id_S || t_D`, computes `c_D = SHA-256(ciphertext)`
 and answers with the 153-byte KeyAck
 
 ```text
-0x04 || id_D(32) || x_D(32) || e_D(32) || n_D(16) || c_D(32) || t_D(8)
+0x05 || id_D(32) || x_D(32) || e_D(32) || n_D(16) || c_D(32) || t_D(8)
 ```
 
 on `CHAR_HANDSHAKE_NOTIFY` (`…95`) and the ciphertext on
@@ -457,12 +463,12 @@ for the AAD of the card it will receive.
 DH1  = X25519(x_ours, x_theirs)            identity binding
 DH2  = X25519(e_ours, e_theirs)            forward secrecy
 salt = min(n_A, n_B) || max(n_A, n_B)
-info = "vauchi-ble-handshake-v4" || min(x_A, x_B) || max(x_A, x_B)
+info = "vauchi-ble-handshake-v5" || min(x_A, x_B) || max(x_A, x_B)
 SK   = HKDF-SHA256(salt, ikm = DH1 || DH2, info)
 ```
 
 Either DH non-contributory is a failure. The info prefix is bumped
-with the wire version so v4 keys cannot collide with v3 keys on equal
+with the wire version so v5 keys cannot collide with v4 keys on equal
 inputs. With the QR pins in place, `x_theirs` is the key the scanner
 read off the displayer's screen, so DH1 authenticates the displayer
 to the scanner; the responder's check of `x_S` against its pin is the
@@ -474,11 +480,13 @@ state `KeyOfferSent`; `now - t_S ≤ 60` on its own offer timestamp
 (`BleExpired`); length at least 153; version; `id_D` not our own;
 `id_D` equals the pinned identity; `x_D` equals the pinned exchange
 key; `now - t_D ≤ 60`; `c_D == SHA-256(received ciphertext)`
-(`BleCommitmentMismatch`). Then it derives `SK`, decrypts the card
-with AAD `id_D || id_S || t_D` (`BleDecryptionFailed`), checks the
-payload's CRC16 and requires its identity key to equal `id_D`
+(`BleCommitmentMismatch`). Then it derives `SK` and the transcript,
+decrypts the responder's envelope with AAD `id_D || id_S || t_D`
+(`BleDecryptionFailed`) and opens it (B11), checks the card's CRC16
+and requires its identity key to equal `id_D`
 (`IdentityMismatch`) and its exchange key to equal the KeyAck's `x_D`
-(`ExchangeKeyMismatch`), then encrypts its own card with AAD `id_S || id_D || t_S`,
+(`ExchangeKeyMismatch`), then seals its own envelope, encrypts it with
+AAD `id_S || id_D || t_S`,
 and sends `c_S = SHA-256(ciphertext)` on `CHAR_HANDSHAKE_WRITE` and the
 ciphertext on `CHAR_DATA_WRITE` (`…96`).
 
@@ -486,15 +494,16 @@ ciphertext on `CHAR_DATA_WRITE` (`…96`).
 `complete_exchange`). The responder MUST verify `c_S` against the
 received ciphertext before anything else, stores the ciphertext, and
 replies with its own commitment `c_D` as the reveal on
-`CHAR_HANDSHAKE_NOTIFY`. It then decrypts the initiator's card with
-AAD `id_S || id_D || t_S`, the offer timestamp it kept in B5, checks
+`CHAR_HANDSHAKE_NOTIFY`. It then decrypts the initiator's envelope with
+AAD `id_S || id_D || t_S`, the offer timestamp it kept in B5, opens it
+(B11), checks
 the CRC16 and requires the embedded identity to equal `id_S`
 (`IdentityMismatch`) and the embedded exchange key to equal the
 KeyOffer's `x_S` (`ExchangeKeyMismatch`) before completion.
 
 **B9. Initiator on the reveal** (`complete_exchange`). The 32-byte
 reveal MUST equal the commitment received in the KeyAck; the
-initiator then completes with the card it decrypted in B7. An
+initiator then completes with the card and registry it opened in B7. An
 initiator MUST refuse to complete without the reveal
 (`BleCommitmentMismatch`); only the responder, which checked the
 initiator's commitment in B8, completes with an empty one
@@ -514,7 +523,55 @@ its own. The commitment is
 a plain SHA-256 of the ciphertext, whose randomness comes from the
 AEAD nonce.
 
-**B11. Card payload** (`BleCardPayload`). The plaintext is a postcard
+**B11. Card envelope and card payload** (`ble_envelope.rs`,
+`BleCardPayload`). Since version 5 the plaintext each side encrypts is
+an envelope, a postcard encoding of three length-prefixed fields: the
+card payload, the sender's signed registry broadcast and a device
+proof:
+
+```text
+env        = varint(len) || card || varint(len) || registry_json
+             || varint(len) || proof
+transcript = SHA-256("vauchi-ble-transcript-v5"
+             || id_I || x_I || e_I || n_I || id_R || x_R || e_R || n_R)
+proof      = Ed25519_device("vauchi-ble-device-proof-v5" || role
+             || transcript || SHA-256(registry_json) || SHA-256(card))
+```
+
+`registry_json` is the registry broadcast of Keys and Cards A4b, signed
+by the identity and by the sending device, and `proof` is that device's
+64-byte signature. `I` is the initiator, which sent the KeyOffer, and
+`R` the responder, each with the values its KeyOffer or KeyAck carried,
+so both sides hash the same transcript; `role` is `0x01` in the
+initiator's envelope and `0x02` in the responder's. An envelope whose
+`registry_json` and `proof` are both empty carries no registry.
+
+A receiver MUST refuse an envelope or card that does not decode, or
+bytes after the envelope (`SerializationFailed`). It MUST open a
+carried registry as E3 opens a Hover payload's (`registry_bootstrap`):
+at most 8192 bytes, signed under the sender's identity key from the
+handshake (`id_S` or `id_D`) and by one of the registry's active
+devices, with unique device IDs, the signer in
+cohort 1, a positive capability revision beside every cohort and a
+usable signing key for every active device; and `proof` MUST verify
+under the signing key of the device that signed the registry. A
+failure is `BleDeviceRegistryInvalid`. A side that carries a registry
+MUST refuse an envelope that carries none (`DeviceRegistryMissing`,
+`open_peer`), so that it never saves a contact its card updates cannot
+reach.
+
+Sealed, the envelope gains 41 bytes (a tag byte, the 24-byte nonce and
+the 16-byte tag) and MUST NOT exceed 28 928 bytes
+(`BLE_MAX_SEALED_CARD_BYTES`): 256 chunks, the most a receiver
+reassembles, of the 113 bytes the minimum MTU of 120 leaves after the
+3-byte ATT header and the 4-byte chunk header. A sender checks this
+before it sends anything (B4, B5), with a 64-byte placeholder for the
+proof, and again on the envelope it seals (`BleCardTooLarge`). It MUST
+also open its own envelope as its peer will before sending it, so that
+a registry the peer would refuse ends the exchange there rather than
+after one side has completed.
+
+The card payload (`BleCardPayload`) is a postcard
 encoding of identity key, display name, exchange key, the card's
 fields as label and value pairs, an optional avatar and a CRC16 over
 the content. The CRC is a sanity check; integrity comes from the AEAD.
@@ -528,10 +585,21 @@ On completion the receiver rebuilds a `ContactCard`, dropping a field
 or an avatar that fails validation (the avatar goes through the same
 WebP normalisation as a local one, ADR-042) rather than the contact.
 
-**B12. Persisting.** The app persists the contact with `SK` as its
+**B12. Persisting.** Before a Bluetooth handshake starts, Glance and
+the radio-only modes alike, the app enrols this device in its notice
+cohort and signs a registry broadcast with the device's key
+(`cohort_exchange_bootstrap`); a device whose own registry entry still
+waits for its first sync does not start one. A build without the notice
+core, which only developer builds are, does not start Glance
+(`DeviceRegistryUnavailable`) and runs the radio-only modes without a
+registry. The app persists the contact with `SK` as its
 shared key and seeds the Double Ratchet with
 `bootstrap_exchange_ratchet` as in A8, the peer's exchange key taken
-from its card payload (`apply_ble_machine_event`). This is the only
+from its card payload (`apply_ble_machine_event`). It saves the
+registry the peer proved, with its device-key pins, in the same
+transaction as the contact and ratchet (`save_exchanged_cohort_contact`;
+E8's rules for a registry already held apply), and a completion whose
+contact was not saved is shown as a failure, never as a success. This is the only
 Bluetooth completion path: Core's `ExchangeSession` no longer runs a
 Bluetooth exchange and refuses its Bluetooth events with
 `InvalidState` (vauchi/private#893). An exchange never rekeys a
@@ -585,6 +653,17 @@ app clears every Glance value when the exchange screen is left.
 - AEAD failure or CRC failure on a card: `BleDecryptionFailed`.
 - Replayed offer for a completed exchange id: refused.
 - Link lost: `BleConnectionLost`; the Glance scanner redials twice.
+- Own envelope over the transfer limit, sealed: `BleCardTooLarge`,
+  before anything is sent; the failure screen tells the person to
+  remove fields or the picture, or to use Hover.
+- A peer's registry or device proof that fails B11's checks:
+  `BleDeviceRegistryInvalid`. A peer that sends no registry to a side
+  that carries one: `DeviceRegistryMissing`. The initiator opens the
+  responder's envelope before it commits to its own, so its refusal
+  ends the exchange on both phones.
+- No registry to carry (a device before its first sync) or, on Glance,
+  a build without the notice core: the exchange does not start, the
+  failure screen says why, and the Glance scanner does not dial.
 
 ### Security considerations
 
@@ -649,12 +728,19 @@ app clears every Glance value when the exchange screen is left.
 - **Confirmation over the link** is authenticated by `SK` alone (B13):
   whoever holds `SK` can produce the peer's token. On this channel that
   is the two devices, or an attacker who already broke the handshake.
+- **The carried registry.** Each side saves the registry its peer's
+  identity and device signed, so that its card updates can reach the
+  peer's devices. The device proof signs the transcript of both sides'
+  keys and nonces and the hashes of the registry and card, so a
+  registry and proof taken from another session do not verify. As for
+  a Hover payload (E3), the proof shows that the signing device took
+  part, not that every device the registry lists is ready for delivery.
 
 ### Vectors
 
 None yet. Candidates: the OOB nonce and attempt-token derivations from
 one token, a KeyOffer and KeyAck with the session-key derivation of B6,
-and a reciprocity ack.
+the transcript and device proof of B11, and a reciprocity ack.
 
 ---
 
