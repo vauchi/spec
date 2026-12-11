@@ -1145,7 +1145,16 @@ that carry the other move at D7's phase two, step 1; and when one of
 them holds a commitment copied and pinned in person that matches a
 revealed key as well as the real one, so that it drops the other's
 items at step 2 (the security considerations below). The contact those
-moves reach can then hold a different key at each.
+moves reach can then hold a different key at each. An item under a key
+the identity has since left can reach a sibling that already holds the
+identity under a newer key: when it arrives after the item that carries
+the move from that key, or when it comes from a sibling that met the
+owner at an earlier key than this one did. No move in it connects to
+the newer contact, so the sibling makes a second contact under the
+older key and keeps it until its next exchange with the owner folds it
+into the newer one (D7, phase two, steps 4 to 6), which retires the
+older key; until then whoever holds that key can reach this device
+under it (the limits below).
 
 A sibling applies a contact's move only from such an item. The item is
 as authentic as the own-device stream that carries it (Card Update and
@@ -1214,8 +1223,13 @@ that can write own-device items can set any contact's key.
     the earlier ones; a contact pinned before an earlier move treats it
     as new (D8).
   - Past 29 moves the oldest are not sent (D6).
-  - A contact whose identity revocation arrived before the move does
+    - A contact whose identity revocation arrived before the move does
     not move; meeting again makes a new contact (D8).
+  - A sibling that receives an identity's items out of order, or whose
+    sibling met the owner at a different key, can hold the owner's older
+    key as a second contact until its next exchange with the owner folds
+    it, and whoever holds that key can reach that device until then
+    (D12).
   - After a move the owner links the other devices again.
   - Messages read before the move stay read; a found sheet, with its
     passphrase, is as good as the owner.

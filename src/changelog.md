@@ -40,7 +40,10 @@ Each spec tag maps to the Core commit it was extracted from.
   one key or a copied commitment pinned at one of them, even under one
   commitment. The two-successors offer says either may be the owner and
   asks for a new exchange only in person. A sibling drops an item under
-  a key whose identity revocation it received.
+  a key whose identity revocation it received. A new limit: a sibling
+  that receives an identity's items out of order, or whose sibling met
+  the owner at a different key, can hold the owner's older key as a
+  second contact until its next exchange with the owner.
 
 - One format revision for linked devices without the seed and the
   next-key commitment, proposed and not built (owner decision
