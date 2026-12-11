@@ -8,6 +8,27 @@ Each spec tag maps to the Core commit it was extracted from.
 
 ## Unreleased
 
+- One format revision for linked devices without the seed and the
+  next-key commitment, proposed and not built (owner decision
+  2026-12-11; vauchi/private#1098 and #1392, SC-77 and SC-85). Social
+  Recovery D in its first-release form: the commitment hashes a label,
+  an algorithm byte and the length-prefixed next key, Ed25519 alone
+  accepted (D1); the move names its algorithm and the following
+  commitment and is signed by the revealed key (D6); a contact's checks,
+  its one-transaction replacement with the trust level kept (D7), and
+  the retired key refused on every path (D11). A move is made from the
+  paper sheet or a kept root device and reaches a contact at an
+  in-person Hover exchange; the guardians' rebuild, the blobs on every
+  contact's device, the hardware lock and the remote move are marked as
+  later. Keys and Cards: the registry broadcast as Core sends it and its
+  version 4, which names the commitment and carries an ordinary
+  device's counter-signature (A4b); root and ordinary devices and the
+  root-only acts (A7); the device link of version 3, with no seed (E6).
+  In-Person Exchange E12: the Hover payload of version 4. Notice Core
+  section 4: the card body as Core sends it and its format 2. S16 is
+  planned instead of proposed; S20 is new and planned; S15, S17 and S18
+  say what the revision would change. No claim becomes shipped.
+
 - Core's code no longer calls its key agreement X3DH (core!2533,
   vauchi/private#1525): the chapters name `exchange/key_agreement.rs`,
   `TwoDhKeyAgreement::respond`, `identity.exchange_keypair()`,
