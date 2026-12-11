@@ -430,9 +430,9 @@ is sent.
 **B5. Responder on KeyOffer** (`process_key_offer`). The checks run in
 this order, each before any key derivation, with constant-time
 comparisons: state `Idle`; its own sealed envelope within the transfer
-limit of B11 (`BleCardTooLarge`); length at least 137 (`InvalidBleFormat`;
-bytes past 137 are accepted and ignored, as are bytes past 153 in the
-KeyAck of B7, vauchi/private#949);
+limit of B11 (`BleCardTooLarge`); length exactly 137 (`InvalidBleFormat`:
+an offer with bytes past 137 is refused, vauchi/private#949, while the
+KeyAck of B7 needs at least 153 bytes and ignores bytes past them);
 version 0x05 (`InvalidProtocolVersion`); `id_S` not our own
 (`SelfExchange`); `id_S` equals the pinned identity, if one is pinned
 (`IdentityMismatch`); `x_S` equals the pinned exchange key, if one is
