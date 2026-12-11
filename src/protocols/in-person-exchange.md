@@ -927,7 +927,7 @@ the sender's identity key, its signature over this session, optional
 registry, sanitized card, and a device proof `D` when the registry is
 present (E3). Version 4 (E12, proposed) drops the identity signature,
 makes the registry mandatory, signs the session-bound message with the
-device key alone and adds an optional move.
+device key alone and carries the identity's chain of moves.
 
 ### Normative operations
 
@@ -1220,11 +1220,11 @@ over its own values only, stays valid.
 and #1392, SC-77 and SC-85). The payload a device of an identity sends
 when the identity key need not be on that device: no identity signature
 over the payload, a device proof over the session-bound message, a
-registry that is mandatory, and an optional move.
+registry that is mandatory, and the identity's chain of moves.
 
 ```text
 B   = len32_be(registry_json) || registry_json
-      || len16_be(move) || move || card_json
+      || len16_be(chain) || chain || card_json
 M   = "vauchi-multistage-payload-v4" || sid || eph || id
       || len16_be(relay) || relay || B
 D   = Ed25519_device(M)
@@ -1234,56 +1234,93 @@ P   = 0x04 || id(32) || B || D(64)
 `registry_json` is the root's broadcast of version 4 (Keys and Cards
 A4b), counter-signed by the sending device: the root's own broadcast
 when the sender is the root, the one it carries when the sender is an
-ordinary device (Keys and Cards A7). `move` is empty or one move
-(Social Recovery D6). `D` is the signature of the broadcast's signing
-device, under the signing key the broadcast names for it, over `M`; `M`
-begins with its own label, so it is the device key's only message of
-this form, and no identity signature precedes it (provisional). `sid`,
-`eph`, `relay` and `card_json` are E3's.
+ordinary device (Keys and Cards A7). `chain` is every move the identity
+has made that the device knows, oldest first, at most 4,096 bytes, and
+empty for an identity that never moved (Social Recovery D6). `D` is the
+signature of the broadcast's signing device, under the signing key the
+broadcast names for it, over `M`; `M` begins with its own label, so it
+is the device key's only message of this form, and no identity
+signature precedes it (provisional). `sid`, `eph`, `relay` and
+`card_json` are E3's. The smallest payload, with a one-byte registry,
+an empty chain and an empty card, is 104 bytes.
 
-A receiver MUST check, in this order, and fail the session at the first
-check that fails, as E3 does (no confirm leaves the phone, and the
-contact, if it holds one, keeps its key, commitment, registry, pins and
-trust level):
+**Checks.** A receiver MUST check, in this order, and fail the session
+at the first check that fails, as E3 does: no confirm leaves the phone,
+and its store is unchanged.
 
 1. Version 4. Version 3, and every other version, is refused: nothing
    after the version byte is read.
-2. At least 103 bytes; a registry length from 1 to 8192, contained in
-   the payload; a move length of 0 or at most 4096 and contained; at
-   least 64 bytes after the card for `D`; a card of at most 65536
-   bytes (`MAX_CARD_SIZE_BYTES`).
-3. The broadcast passes Keys and Cards A4b's checks under `id`,
-   including a commitment of algorithm `0x01` and, when the receiver
-   holds a commitment for `id`, the same one; and E3's registry rules
-   (unique device ids, a usable signing key for every active device, a
-   cohort for the signing device, positive capability revisions).
-4. `D` verifies under the signing device's key over `M` built with the
+2. At least 104 bytes; a registry length from 1 to 8192, contained in
+   the payload; a chain length from 0 to 4096, contained; 64 bytes left
+   for `D` after the card; a card of at most 65536 bytes
+   (`MAX_CARD_SIZE_BYTES`).
+3. The broadcast passes Keys and Cards A4b's checks under `id`, all but
+   the comparison with a held commitment, which step 7 makes; and E3's
+   registry rules (unique device ids, a usable signing key for every
+   active device, a cohort for the signing device, positive capability
+   revisions).
+4. `D` verifies under the signing device's key over `M`, built with the
    peer's session id, ephemeral key and relay URL as its `INI3` showed
    them.
 5. `id` is not the receiver's own identity, and not a key it retired
    (Social Recovery D11).
 6. The card parses, has at most 200 fields, and every field validates.
-7. A nonempty move passes Social Recovery D7's checks, which include
-   that the move reveals `id` and names the broadcast's commitment as
-   `following`.
+7. The chain passes both phases of Social Recovery D7, with `F` the
+   broadcast's commitment, including D7's check after the last step; for
+   an empty chain only that check runs. A contact the receiver has
+   blocked, held under `id` or matched by the plan, fails here, before
+   any confirm.
 
-A move that D7 ignores (the receiver holds no contact for its old key,
-or one without a commitment) or reads as a replay leaves the payload as
-one without a move. The signature covers the sender's side only, as in
-E3; the confirm binds it to this session.
+The signature covers the sender's side only, as in E3; the confirm
+binds it to this session.
 
-On the save (E8), a payload without a move gives a contact that holds
-no commitment the broadcast's (Social Recovery D1) and saves the
-registry and pins as E8 says, all in the same transaction. A payload
-with a move that passed D7 is a move. The receiving phone states, in
-its confirm, that it holds the peer when it holds the contact the move
-names, and its person is not asked. On Finalized it applies the move as
-D7 says, in the save's transaction, and shows `DON-RECO`. The moved
-owner's phone holds that contact as waiting for the move (Social
-Recovery D6), says it holds nothing, and takes `T` on that verified
-`DON-RECO` as a waiting phone does in E8. This replaces E8's question
-for a payload that carries a verified move, and only for it
-(provisional).
+**Saving.** A **chain exchange** is one in which at least one of the
+two payloads carries a nonempty chain that passed these checks. Both
+phones know whether it is one: a phone's own chain passed the peer's
+checks exactly when the peer's confirm arrives. An exchange that is not
+a chain exchange saves as E8 says, and a contact that holds no
+commitment takes the broadcast's in the same transaction (Social
+Recovery D1). In a chain exchange, which replaces E8's table and its
+question (provisional):
+
+1. Each phone states, in its confirm, that it holds the peer when, after
+   the plan of its step 7, it holds a contact under the peer's identity
+   key (`CNF-HELD`), and that it does not otherwise (`CNF-NONE`).
+2. Neither phone asks its person.
+3. On Finalized each phone, in **one transaction**, writes the plan of
+   its step 7 and saves the peer under `T` with a fresh ratchet and the
+   payload's card: a contact it holds keeps its other data as Social
+   Recovery D7, phase two, step 5, says, and takes the broadcast's
+   registry and device pins; otherwise it saves a new contact pinned on
+   the broadcast's commitment. A phone that saved a move also puts the
+   sibling item of Social Recovery D12 in that transaction.
+4. After the write it shows `DON-RECO` when it held the peer, and
+   `DON-SV-N` when it saved a new contact. The peer's done ends the
+   exchange (E9) and changes no key.
+
+So every completed chain exchange gives both phones the exchange's key,
+whatever each held before. With `O` the phone that sent the chain and
+`R` the other:
+
+| Case | `R` before | `R` states | `O` states | `R` on Finalized | `O` on Finalized | Done labels | Both end with |
+|---|---|---|---|---|---|---|---|
+| 1. Pinned, up to date with the chain but its last move | contact under the key before `id`, holding `commit(id)` | `CNF-HELD` | `CNF-HELD` if it holds `R`, else `CNF-NONE` | moves the contact to `id`, `T`, pins `F`, retires the old key | gives `R` `T` (held) or saves `R` new under `T` | `R`: `DON-RECO`; `O`: `DON-RECO` or `DON-SV-N` | `T` |
+| 2. Pinned, missed earlier moves | contact under an older key, holding the commitment to an earlier revealed key | `CNF-HELD` | as case 1 | applies every remaining move in order, then as case 1 | as case 1 | as case 1 | `T` |
+| 3. Caught up | contact under `id` holding `F` | `CNF-HELD` | as case 1 | gives the contact `T`; no move applies | as case 1 | as case 1 | `T` |
+| 4. Unpinned, or revoked before the move | old contact without a commitment, or only a tombstone | `CNF-NONE` | as case 1 | saves a new contact under `id` with `T`, pinned on `F`; the old one is unchanged and not retired | as case 1 | `R`: `DON-SV-N`; `O`: as case 1 | `T` |
+| 5. Never met | nothing for this identity | `CNF-NONE` | as case 1 | as case 4 | as case 1 | as case 4 | `T` |
+| 6. `O` restored from the sheet | any of cases 1 to 5 | as that case | `CNF-NONE`: it holds no contacts | as that case | saves `R` new under `T` | `R`: as that case; `O`: `DON-SV-N` | `T` |
+| 7. Both sent chains | any | each as above for the other's chain | | each applies the other's chain and takes `T` | | each as above | `T` |
+| 8. A check fails on either side | any | no confirm; `FAI3` | no confirm; `FAI3` | nothing written | nothing written | none | what each had |
+
+A phone finalizes only on the peer's verified confirm, and the peer
+confirms only after all of its checks passed, so in rows 1 to 7 neither
+phone writes unless both passed their checks. The two stores can still
+differ where today's can: a lost last frame, or a save that fails after
+the peer finalized (the failure table below), leaves one phone with `T`
+and the other with what it had. The next Hover exchange heals it,
+because the chain is always carried and every chain exchange gives both
+phones a new `T`.
 
 ### State machine
 
@@ -1305,7 +1342,7 @@ is over.
 | Frame of another session, `FAI3` included | ignored |
 | Frame under a retired prefix | ignored, "older version" shown |
 | Payload of version 3, under version 4 (E12, proposed) | `Failed`, no confirm, `FAI3` shown |
-| A move that fails Social Recovery D7, under version 4 (proposed) | `Failed`, no confirm, `FAI3` shown; the contact is unchanged |
+| A chain that fails Social Recovery D7, under version 4 (proposed) | `Failed`, no confirm, `FAI3` shown; the store is unchanged |
 | Save fails | `Failed`, no done, `FAI3` shown |
 | Last frame lost | one phone saved, the other did not; the saved contact stays Pending (D) |
 | One phone holds the other, and its person declines or does not answer in 120 seconds | no key changes: the holder takes the new card, the other saves nothing; both show an ending, not a failure |
