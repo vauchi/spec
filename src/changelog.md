@@ -8,6 +8,23 @@ Each spec tag maps to the Core commit it was extracted from.
 
 ## Unreleased
 
+- The same format revision after review (proposed, not built): a move
+  no longer names the key it retires, and a contact finds the contact
+  it continues by the commitment it holds, so the sheet alone can move
+  an identity; every Hover payload carries the identity's whole chain of
+  moves, so a contact that missed one catches up; every completed
+  exchange with a chain gives both phones its key, with no waiting state
+  and a table of the cases (In-Person Exchange E12); a moved root makes
+  fresh device keys; the following seed is fresh, kept under the app
+  password or shown as a new sheet before the move is made; a sibling
+  applies a move from an item carrying the chain and the new key (Social
+  Recovery D12); an ordinary device adopts a registry only with a
+  broadcast not older than it; the device link response carries the
+  chain. The move's signed bytes, the payload's 104-byte minimum and
+  what the six-digit link code binds are stated once. S16 is restated;
+  new limits: two recoveries from one sheet, a revocation before the
+  move, a copied commitment.
+
 - One format revision for linked devices without the seed and the
   next-key commitment, proposed and not built (owner decision
   2026-12-11; vauchi/private#1098 and #1392, SC-77 and SC-85). Social
