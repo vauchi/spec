@@ -925,7 +925,9 @@ Alice                                                     Bob
 `P = 0x03 || id || sig || len32_be(registry) || registry || card || D`:
 the sender's identity key, its signature over this session, optional
 registry, sanitized card, and a device proof `D` when the registry is
-present (E3).
+present (E3). Version 4 (E12, proposed) drops the identity signature,
+makes the registry mandatory, signs the session-bound message with the
+device key alone and adds an optional move.
 
 ### Normative operations
 
@@ -1214,6 +1216,75 @@ keeps its own session id, ephemeral key, reveal key and commitment,
 forgets the peer's, and binds to the new one. Its payload signature,
 over its own values only, stays valid.
 
+**E12. Payload version 4** (proposed, not built; vauchi/private#1098
+and #1392, SC-77 and SC-85). The payload a device of an identity sends
+when the identity key need not be on that device: no identity signature
+over the payload, a device proof over the session-bound message, a
+registry that is mandatory, and an optional move.
+
+```text
+B   = len32_be(registry_json) || registry_json
+      || len16_be(move) || move || card_json
+M   = "vauchi-multistage-payload-v4" || sid || eph || id
+      || len16_be(relay) || relay || B
+D   = Ed25519_device(M)
+P   = 0x04 || id(32) || B || D(64)
+```
+
+`registry_json` is the root's broadcast of version 4 (Keys and Cards
+A4b), counter-signed by the sending device: the root's own broadcast
+when the sender is the root, the one it carries when the sender is an
+ordinary device (Keys and Cards A7). `move` is empty or one move
+(Social Recovery D6). `D` is the signature of the broadcast's signing
+device, under the signing key the broadcast names for it, over `M`; `M`
+begins with its own label, so it is the device key's only message of
+this form, and no identity signature precedes it (provisional). `sid`,
+`eph`, `relay` and `card_json` are E3's.
+
+A receiver MUST check, in this order, and fail the session at the first
+check that fails, as E3 does (no confirm leaves the phone, and the
+contact, if it holds one, keeps its key, commitment, registry, pins and
+trust level):
+
+1. Version 4. Version 3, and every other version, is refused: nothing
+   after the version byte is read.
+2. At least 103 bytes; a registry length from 1 to 8192, contained in
+   the payload; a move length of 0 or at most 4096 and contained; at
+   least 64 bytes after the card for `D`; a card of at most 65536
+   bytes (`MAX_CARD_SIZE_BYTES`).
+3. The broadcast passes Keys and Cards A4b's checks under `id`,
+   including a commitment of algorithm `0x01` and, when the receiver
+   holds a commitment for `id`, the same one; and E3's registry rules
+   (unique device ids, a usable signing key for every active device, a
+   cohort for the signing device, positive capability revisions).
+4. `D` verifies under the signing device's key over `M` built with the
+   peer's session id, ephemeral key and relay URL as its `INI3` showed
+   them.
+5. `id` is not the receiver's own identity, and not a key it retired
+   (Social Recovery D11).
+6. The card parses, has at most 200 fields, and every field validates.
+7. A nonempty move passes Social Recovery D7's checks, which include
+   that the move reveals `id` and names the broadcast's commitment as
+   `following`.
+
+A move that D7 ignores (the receiver holds no contact for its old key,
+or one without a commitment) or reads as a replay leaves the payload as
+one without a move. The signature covers the sender's side only, as in
+E3; the confirm binds it to this session.
+
+On the save (E8), a payload without a move gives a contact that holds
+no commitment the broadcast's (Social Recovery D1) and saves the
+registry and pins as E8 says, all in the same transaction. A payload
+with a move that passed D7 is a move. The receiving phone states, in
+its confirm, that it holds the peer when it holds the contact the move
+names, and its person is not asked. On Finalized it applies the move as
+D7 says, in the save's transaction, and shows `DON-RECO`. The moved
+owner's phone holds that contact as waiting for the move (Social
+Recovery D6), says it holds nothing, and takes `T` on that verified
+`DON-RECO` as a waiting phone does in E8. This replaces E8's question
+for a payload that carries a verified move, and only for it
+(provisional).
+
 ### State machine
 
 `ProtocolState` (`types.rs`): `Idle` → `Advertising` (first frame
@@ -1233,6 +1304,8 @@ is over.
 | Confirm or done tag does not verify | ignored; the next frame decides |
 | Frame of another session, `FAI3` included | ignored |
 | Frame under a retired prefix | ignored, "older version" shown |
+| Payload of version 3, under version 4 (E12, proposed) | `Failed`, no confirm, `FAI3` shown |
+| A move that fails Social Recovery D7, under version 4 (proposed) | `Failed`, no confirm, `FAI3` shown; the contact is unchanged |
 | Save fails | `Failed`, no done, `FAI3` shown |
 | Last frame lost | one phone saved, the other did not; the saved contact stays Pending (D) |
 | One phone holds the other, and its person declines or does not answer in 120 seconds | no key changes: the holder takes the new card, the other saves nothing; both show an ending, not a failure |
