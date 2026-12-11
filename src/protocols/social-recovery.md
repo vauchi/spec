@@ -1045,9 +1045,10 @@ stay retired. Exchanging again is then a first exchange: the device
 pins the identity key the peer shows, its broadcast's commitment `F`,
 its registry and device pins, and the exchange's key `T`, and the
 peer's chain moves nothing, because no contact holds a commitment it
-matches (In-Person Exchange E12, case 5). The device cannot tell which
-of the two successors is the owner; the person decides by whom they
-meet.
+matches (In-Person Exchange E12, case 5). Either of the two successors
+may be the owner, and the phone cannot tell which: it tells the person
+so, and that they should exchange again only in person, with the one
+they know.
 
 **D8. Contacts without a commitment.** A contact made before this
 revision, or by an exchange that carries no broadcast (QR, Glance, NFC
@@ -1096,7 +1097,12 @@ carries the payload's chain as the device checked it, oldest first and
 empty when the identity never moved; the payload's broadcast; the
 contact's new shared key, 32 bytes; and the save's stamp, under one
 conflict key for the contact under `id` (Card Update and Sync E1). Its
-encoding is not fixed by this revision. A sibling needs no session and
+encoding is not fixed by this revision. Core today sends no rekey item
+when an exchange rekeys a contact it already holds: the only one it
+sends comes from the recovery rekey (`recovery_rekey_inbound.rs`), an
+update of a held contact stages no sync item (`contact_manager.rs`) and
+a reconnect stages only the registry item (`exchange.rs`); this was read
+in the code at Core d1cf1aa10, not tested. A sibling needs no session and
 does not apply In-Person Exchange E12's check 2 to the item. It MUST
 check, in this order, and drop the item with its store unchanged at the
 first failure:
@@ -1156,7 +1162,9 @@ that can write own-device items can set any contact's key.
   only someone who holds that key, the owner or whoever holds a copy,
   can cause it. Shown by a thief at a contact that follows the owner, it
   asks the person the same question as the owner's own exchange at a
-  captured contact; the device cannot tell the two apart.
+  captured contact; the device cannot tell the two apart, so it says
+  that either may be the owner and that the person should exchange
+  again only in person, with the one they know.
 - The current key signs the broadcast that carries the commitment, but
   a contact keeps the first commitment it was given and refuses a
   broadcast that names another (Keys and Cards A4b). A contact that
