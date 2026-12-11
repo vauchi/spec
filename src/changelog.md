@@ -24,6 +24,18 @@ Each spec tag maps to the Core commit it was extracted from.
   what the six-digit link code binds are stated once. S16 is restated;
   new limits: two recoveries from one sheet, a revocation before the
   move, a copied commitment.
+- The same revision after its executable model (proposed, not built):
+  no step of a chain may land a contact on a key retired in the plan,
+  and the whole plan is refused; a second move for a kept next key is
+  refused with its own reason, two successors, and the person is offered
+  to remove the contact and exchange again; every move shows a new sheet;
+  every exchange that rekeys a contact sends its siblings an item with
+  the chain and the key, and the later stamp wins in any order of
+  arrival. Readings the model had to choose are written into the text.
+  New limits: a contact two or more moves behind follows the first valid
+  move for the key it waits for, a copy's included; the old sheet is
+  dead only where the move was applied; a commitment copied after the
+  move stays where it is.
 
 - One format revision for linked devices without the seed and the
   next-key commitment, proposed and not built (owner decision

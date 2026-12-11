@@ -1269,7 +1269,10 @@ and its store is unchanged.
    broadcast's commitment, including D7's check after the last step; for
    an empty chain only that check runs. A contact the receiver has
    blocked, held under `id` or matched by the plan, fails here, before
-   any confirm.
+   any confirm. A failure at D7's phase two, step 1, fails with its own
+   reason, two successors, and Core tells the person so and offers to
+   remove the contact and exchange again (Social Recovery D7); every
+   other failure here is a plain refusal.
 
 The signature covers the sender's side only, as in E3; the confirm
 binds it to this session.
@@ -1285,15 +1288,19 @@ question (provisional):
 
 1. Each phone states, in its confirm, that it holds the peer when, after
    the plan of its step 7, it holds a contact under the peer's identity
-   key (`CNF-HELD`), and that it does not otherwise (`CNF-NONE`).
+   key (`CNF-HELD`), and that it does not otherwise (`CNF-NONE`). When
+   it holds two contacts for one person, an old one without a commitment
+   and one under `id`, the one under `id` decides.
 2. Neither phone asks its person.
 3. On Finalized each phone, in **one transaction**, writes the plan of
    its step 7 and saves the peer under `T` with a fresh ratchet and the
    payload's card: a contact it holds keeps its other data as Social
-   Recovery D7, phase two, step 5, says, and takes the broadcast's
-   registry and device pins; otherwise it saves a new contact pinned on
-   the broadcast's commitment. A phone that saved a move also puts the
-   sibling item of Social Recovery D12 in that transaction.
+   Recovery D7, phase two, step 5, says, takes the broadcast's registry
+   and device pins, and, when it holds no commitment, the broadcast's
+   (Social Recovery D1); otherwise it saves a new contact pinned on the
+   broadcast's commitment. Each phone also puts the sibling item of
+   Social Recovery D12 in that transaction, whether or not it moved a
+   contact.
 4. After the write it shows `DON-RECO` when it held the peer, and
    `DON-SV-N` when it saved a new contact. The peer's done ends the
    exchange (E9) and changes no key.
@@ -1311,7 +1318,7 @@ whatever each held before. With `O` the phone that sent the chain and
 | 5. Never met | nothing for this identity | `CNF-NONE` | as case 1 | as case 4 | as case 1 | as case 4 | `T` |
 | 6. `O` restored from the sheet | any of cases 1 to 5 | as that case | `CNF-NONE`: it holds no contacts | as that case | saves `R` new under `T` | `R`: as that case; `O`: `DON-SV-N` | `T` |
 | 7. Both sent chains | any | each as above for the other's chain | | each applies the other's chain and takes `T` | | each as above | `T` |
-| 8. A check fails on either side | any | no confirm; `FAI3` | no confirm; `FAI3` | nothing written | nothing written | none | what each had |
+| 8. A check fails on either side | any | no confirm; `FAI3`, or two successors | no confirm; `FAI3`, or two successors | nothing written | nothing written | none | what each had |
 
 A phone finalizes only on the peer's verified confirm, and the peer
 confirms only after all of its checks passed, so in rows 1 to 7 neither
