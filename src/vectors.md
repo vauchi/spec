@@ -124,3 +124,25 @@ Downloads:
 ```json
 {{#include vectors/notice-core-vectors-v8.json}}
 ```
+
+## Moves to the next key (proposed)
+
+Known-answer values for Social Recovery D1 and D6, a proposed format
+(ADR-083) that is not in the app. The canonical file lives in Core next
+to the protocol vectors, on vauchi/private#1392's branch until Core's
+`main` carries it; `check:vectors` does not compare it yet.
+
+- `identity-move-vectors-v1.json`: three next seeds under `alg` `0x01`
+  (Ed25519), their keys and commitments (D1), two moves with their
+  signed bytes `m` (D6), and the chain the two form, with the identity
+  key and the commitment it ends on, which pass D7's phase one. The
+  values were computed from the protocol text alone with Python's
+  `cryptography` package, independently of Core. Checked by Core's
+  `identity_move_codec_tests.rs`.
+
+Download:
+[identity-move-vectors-v1.json](vectors/identity-move-vectors-v1.json).
+
+```json
+{{#include vectors/identity-move-vectors-v1.json}}
+```

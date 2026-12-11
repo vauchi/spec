@@ -1287,9 +1287,12 @@ per-contact state about the move (D6).
 
 ## Vectors
 
-None. Candidates: a Shamir split and reconstruction of a known key, a
-sealed box with a fixed ephemeral key, a voucher and a guardian token
-with their signing messages.
+`identity-move-vectors-v1.json` in
+[Test Vectors](../vectors.md#moves-to-the-next-key-proposed): D1's
+commitments to three keys, two of D6's moves with their signed bytes,
+and the chain they form. Candidates: a Shamir split and reconstruction
+of a known key, a sealed box with a fixed ephemeral key, a voucher and
+a guardian token with their signing messages.
 
 ## Sources
 
