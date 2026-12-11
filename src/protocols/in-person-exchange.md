@@ -15,6 +15,9 @@
 > `3bd09f33c` on 2026-11-18.
 > E3 and E8 describe a proposed version 3 bootstrap extension, checked
 > against Core `709105747` on 2026-11-29. That extension is not released.
+> Section B, E3's cohort rule and E8's repeated registry describe Core's
+> fix for vauchi/private#1572, read from Core `2b79817a8` (branch
+> `issue/1572`, core!2580) on 2026-12-11; it is not on Core `main` yet.
 > E1, E4, E9 and the message flow also describe a proposed, unreleased
 > reliability revision: bounded `DAT5` acknowledgements and renewable
 > receipt quiet intervals. Earlier implementations use `DAT4` full
@@ -994,7 +997,8 @@ at most 200 fields and whose every field validates. A nonempty registry
 MUST parse within the registry's device and signature bounds, verify
 under the payload's identity key and an active device's signing key,
 have unique device IDs, and name a usable signing key for every active
-device. The active signer MUST advertise a cohort. Any advertised cohort
+device. The active signer MUST advertise cohort 1, the one cohort card
+updates address in alpha and beta (ADR-081). Any advertised cohort
 MUST have a positive per-device capability revision. The verified
 registry's active signer MUST also verify the 64-byte proof `D` over this
 exchange's identity signature and exact transcript `M`. A previously
