@@ -10,6 +10,10 @@
 > they share the goal and the relay: the **link exchange** (section A)
 > and the **relay-mediated exchange with a short code** (section B).
 > Claims backed: [S9](../claims.md).
+> The payload of version 4 and its registry (A9, A10) and the sender's
+> checks of its own card (A12) describe Core's fix for
+> vauchi/private#1572, read from Core `2b79817a8` (branch `issue/1572`,
+> core!2580) on 2026-12-11; it is not on Core `main` yet.
 
 ## Goal
 
@@ -219,40 +223,67 @@ two slots, issues `GET(G, own slot)` and decrypts the returned blob
 with `K_card`. A failed decryption is a terminal failure
 (`DecryptError`), never a retry with another key.
 
-**A9. Card payload** (`serialize_link_card_payload`,
-`parse_link_card_payload`). Each side's payload is one byte `0x03`,
-the 64-byte signature, and a JSON body:
+**A9. Card payload** (`serialize_link_card_payload_with_registry`,
+`parse_link_card_payload`). Each side's payload is one byte `0x04`,
+the 64-byte signature, a JSON body and, when the body carries a
+registry, a 64-byte device proof:
 
 ```text
-0x03 || signature[64] || { "identity_pubkey": [32 B], "x3dh_pubkey": [32 B],
-                           "relay_url": "...", "card": <ContactCard> }
+0x04 || signature[64] || { "identity_pubkey": [32 B], "x3dh_pubkey": [32 B],
+                           "relay_url": "...", "card": <ContactCard>,
+                           "registry": "<registry JSON>" } [|| proof[64]]
 ```
 
 `x3dh_pubkey` MUST be a fresh X25519 key generated for this exchange
 (`X25519KeyPair::generate()` in `start_link_exchange` and
-`accept_link_exchange_payload`). `signature` is Ed25519 by the
-identity key over
+`accept_link_exchange_payload`). `registry` is the sender's registry
+broadcast (Keys and Cards A4b), signed by the identity and by the
+sending device, as a JSON string, or the empty string when the sender
+carries none; with the notice core every sender carries one, which it
+makes as Glance does (`cohort_exchange_bootstrap`, In-Person Exchange
+B12). `signature` is Ed25519 by the identity key over
 
 ```text
-"vauchi-link-bootstrap-v3" || n || pk_i || pk_r || body
+m = "vauchi-link-bootstrap-v4" || n || pk_i || pk_r || body
 ```
 
 where `body` is the exact JSON bytes that follow the signature. The
 three fixed-length fields precede the only variable one, so no length
 prefix is needed, and signing the bytes as sent needs no canonical
-re-serialisation. A parser MUST verify the signature against the
-embedded `identity_pubkey` and its own side's binding, and MUST reject
-any other version byte (v1 and v2 are retired), an empty payload, and
-a payload shorter than its signature.
+re-serialisation. `proof` is Ed25519 by the signing key of the device
+that signed the registry over
+
+```text
+"vauchi-link-device-proof-v4" || signature || m
+```
+
+so it binds the registry to this payload and this exchange. A parser
+MUST refuse a payload over 65 536 bytes, MUST verify the signature
+against the embedded `identity_pubkey` and its own side's binding, and
+MUST reject any other version byte (v1 to v3 are retired), an empty
+payload, and a payload shorter than its signature. It reads the body as
+one JSON object and what follows it as the proof: after a body whose
+`registry` is empty it MUST find nothing; otherwise the registry MUST be
+at most 8192 bytes and pass the checks In-Person Exchange E3 makes of a
+Hover payload's under the body's identity key (`registry_bootstrap`),
+and the proof MUST verify.
 
 **A10. Completion** (`complete_link_exchange`). The receiving side
 MUST verify the payload for the binding of the exchange it took part
 in (A9), and MUST reject a payload whose identity key is its own
-(`SelfExchange`). If a contact with that identity already exists the
-exchange is idempotent: the existing contact and its ratchet are kept,
-its card is not replaced, and both of that phone's completion screens
+(`SelfExchange`). In a build with the notice core it MUST also reject a
+payload that carries no registry (`DeviceRegistryMissing`): it carries
+its own, and a contact without the peer's could never be sent its card
+updates. Both are refused before anything is written. Whether a contact
+with that identity is already held, and whether a new one fits under the
+contact limit, are decided inside the write transaction that saves it,
+so two completions at once see each other. If the contact is already
+held, the existing contact and its ratchet are kept and its card is not
+replaced; the registry the payload carried is saved with its device-key
+pins (In-Person Exchange E8), except for a blocked contact, for which
+nothing is written. Both of that phone's completion screens
 say that the contact was already held and nothing changed
-(`already_held`). A link exchange therefore cannot reconnect two people
+(`already_held`): the person does not see the registry. A link exchange therefore cannot reconnect two people
 when one phone lost the other: the phone that lost the contact saves it
 under the new exchange's key, the phone that kept it does not take that
 key, and the first gets no signal of it
@@ -269,7 +300,10 @@ shared_key = HKDF(X25519(sk_exchange_ours, x3dh_pubkey_theirs),
 (`derive_link_shared_key`), the same on both sides. The contact is
 created with the peer's relay URL, and a Double Ratchet is seeded
 through `bootstrap_exchange_ratchet` with the two fresh exchange keys: the
-side with the smaller identity key is the ratchet initiator.
+side with the smaller identity key is the ratchet initiator. The
+contact, the registry with its pins, the ratchet and the mark that its
+card is owed to the new contact are written in that one transaction, as
+for an in-person exchange (`stage_exchanged_contact`).
 
 **A11. Deadlines.** Each side's session fails with `PollingTimedOut`
 300 s after it was created (`LINK_EXCHANGE_DEADLINE_SECS`); the app
@@ -330,9 +364,11 @@ result is the contact created in A10.
 - Unknown or expired gate: the relay answers `NotFound`, which ends
   the session `DepositRejected`. With a 7-day TTL against a 300 s
   session this happens only when the relay loses its in-memory store.
-- Signature failure, a payload signed for another exchange, or a
-  wrong version: completion fails; no contact is created.
-- Self-exchange: refused before any write.
+- Signature failure, a payload signed for another exchange, a wrong
+  version, or a registry or device proof that fails A9's checks:
+  completion fails; no contact is created.
+- Self-exchange, or a payload without a registry received by a build
+  with the notice core: refused before any write.
 
 ### Security considerations
 
@@ -380,7 +416,10 @@ result is the contact created in A10.
   one; and the shared key depends on both fresh exchange keys, so a later
   compromise of either identity key does not reveal it. The binding
   does not say who opened the link: that is what the code is for, since
-  a swapper without it derives another gate.
+  a swapper without it derives another gate. The device proof signs the
+  identity signature and the message it covers, so the carried registry
+  is bound to this payload and this exchange; the registry is what lets
+  card updates reach the sender's devices.
 - **What is not bound.** The escrow shared secret `ss` authenticates
   nobody: it comes from two ephemeral keys. The code confirms that both
   sides hold what the sender gave out, and the signed payload says whose

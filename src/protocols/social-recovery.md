@@ -1067,8 +1067,10 @@ so, and that they should exchange again only in person, with the one
 they know.
 
 **D8. Contacts without a commitment.** A contact made before this
-revision, or by an exchange that carries no broadcast (QR, Glance, NFC
-and Link), holds no commitment until a Hover exchange gives it one
+revision, or by an exchange other than Hover (QR, Glance, NFC and Link;
+Glance and Link carry a registry broadcast, but only the save of a Hover
+exchange stores its commitment, Keys and Cards A4b), holds no
+commitment until a Hover exchange gives it one
 (D1). No revealed key matches it, so it does not move (D7, phase two,
 step 2), and the moved identity is saved as a new contact while the old
 one stays as it was and is not retired. The same holds for a contact

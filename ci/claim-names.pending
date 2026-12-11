@@ -8,3 +8,5 @@
 cohort_exchange_bootstrap core!2580
 open_peer core!2580
 registry_bootstrap core!2580
+serialize_link_card_payload_with_registry core!2580
+stage_exchanged_contact core!2580
