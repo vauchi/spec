@@ -795,7 +795,7 @@ recovery only while the old key is still in the owner's hands.
 
 ## D. The move to the pre-committed next key (ADR-083; proposed, not built)
 
-> **Status: proposed, not built.** D1, D2, D6, D7, D8, D10 and D11 are
+> **Status: proposed, not built.** D1, D2, D6, D7, D8, D10, D11 and D12 are
 > the format revision of vauchi/private#1392 (SC-85). It goes together
 > with the custody of Keys and Cards A7, the broadcast version 4 of
 > Keys and Cards A4, the device link version 3 of Keys and Cards E6 and
@@ -878,164 +878,251 @@ only if it is a share does it ask the guardian to confirm, face to
 face, that this is the owner, then hands the share over locally by QR
 (P33). A device holding filler says it has nothing to give.
 
-**D6. The move.** A move reveals the next key and names the one after
-it:
+**D6. The move and the chain.** A move reveals a next key and names the
+one after it. It does not name the key it retires: a contact finds the
+contact a move continues by the commitment it stored (D7), so an install
+that holds only the paper sheet, and knows neither the old key nor the
+contacts, can make one (provisional).
 
 ```text
-move = "VMV2" || alg(1) || old_pk(32) || len16_be(next_pk) || next_pk
-       || following(33) || len16_be(sig) || sig
-sig  = Sign_alg(next_sk, "vauchi-identity-move-v2" || alg || old_pk
-                || len16_be(next_pk) || next_pk || following)
+move  = "VMV2" || alg(1) || len16_be(next_pk) || next_pk || following(33)
+        || len16_be(sig) || sig
+m     = "vauchi-identity-move-v2" || alg(1) || len16_be(next_pk) || next_pk
+        || following(33)
+sig   = Sign_alg(next_sk, m)
+chain = move_1 || move_2 || ... || move_n                  oldest first
 ```
 
-`old_pk` is the identity key the move retires: 32 bytes, since every
-identity key is Ed25519 in this revision. `following` is the commitment
-(D1) to the key after `next_pk`, made at the move. `alg` names the
-algorithm of `next_pk` and `sig`, and MUST equal the algorithm byte of
-`following` in this revision, which accepts `0x01` alone. Under
-`0x01`, `next_pk` is 32 bytes, `sig` is an Ed25519 signature of 64
-bytes, and a move is exactly 170 bytes. The algorithm byte comes before
-the key it governs, and the signature covers every byte before it but
-the magic (provisional).
+The signed bytes are exactly `m`: the label takes the magic's place,
+and the fields that follow are the move's own, up to and including
+`following`. Neither the magic nor the signature's length prefix is
+signed. `following` is the commitment (D1) to the key after `next_pk`.
+`alg` names the algorithm of `next_pk` and `sig`. Under `0x01`,
+`next_pk` is 32 bytes and `sig` is an Ed25519 signature of 64 bytes, so
+a move is exactly 138 bytes.
 
-In the first release the owner makes a move on a device in one of two
-ways: by typing the paper sheet (D10) into it, or by confirming on a
-root device it still holds with the app password (D2). The device then,
-in one transaction:
+The **chain** is every move the device knows the identity to have
+made, oldest first, with no separator: each move delimits itself. In a
+well-formed chain, the key `move_(i+1)` reveals is the one `move_i`'s
+`following` commits to, and the last revealed key is the identity key.
+The first move's predecessor appears nowhere. An identity that never
+moved has the empty chain. Every Hover payload carries the chain, always
+(In-Person Exchange E12), within 4,096 bytes, which holds 29 moves under
+`0x01`. Past that bound the device sends the newest moves that fit and
+drops the oldest; a contact pinned before the first move it sends treats
+the identity as new (D8). The chain is kept by every device of the
+identity and travels in the device link (Keys and Cards E6).
 
-1. makes a following next seed and its commitment `following`;
-2. signs the move with `next_sk`;
-3. replaces its identity seed with the next seed, so `next_pk` is the
-   identity key, and keeps the following next seed as D2 says;
-4. signs a registry and a broadcast (Keys and Cards A4) that name this
-   device alone and the commitment `following`;
-5. marks every exchanged contact it holds as waiting for the move.
+**Making a move** (first release). A device makes a move in these
+steps, in this order:
 
-A contact waiting for the move is held as a restored contact waiting for
-its rekey is (C5): the device keeps its old shared key, states in a
-Hover exchange that it does not hold that contact (In-Person Exchange
-E7), and takes the exchange's key only on the contact's verified
-`DON-RECO`, read in `DON5` or `BTH5` (In-Person Exchange E8). While any
-contact waits, every Hover payload the device sends carries the move
-(In-Person Exchange E12, provisional). The owner's other devices are
-linked again (Keys and Cards E6), which sends no seed. **Later**: the
-move is also sent to every contact remotely until each acknowledges it,
-the rekey runs over C1 and C2 with the offer signed by `next_pk`, and
-new share blobs follow for the following key (D3).
+1. The owner either types the paper sheet (D10) into the device, which
+   may be a fresh install, or confirms on a root device it still holds
+   with the app password (D2). The device obtains the next seed and its
+   key pair (`next_pk`, `next_sk`).
+2. The device draws a fresh random 32-byte following seed and computes
+   its key and the commitment `following` (D1).
+3. When the install has no app password, or the move is made from the
+   sheet, the device shows a new sheet for the following seed and waits
+   until the owner confirms it is written down. Until then nothing below
+   happens; cancelling discards the following seed and leaves the
+   install as it was.
+4. In **one transaction**, the device:
+   1. signs the move and appends it to the chain it holds; a fresh
+      install made from the sheet holds no chain, so its chain is this
+      move alone;
+   2. replaces its identity seed with the next seed, so `next_pk` is the
+      identity key;
+   3. keeps the following seed wrapped as D2 says when the install has
+      an app password, and keeps no following seed otherwise;
+   4. makes fresh device keys: a device id and device exchange key
+      derived from the new seed (Keys and Cards A3) and a new random
+      device signing key, so that no device key from before the move
+      signs for the moved identity;
+   5. signs a registry and a broadcast (Keys and Cards A4b) that name
+      this device alone, with the new keys, and the commitment
+      `following`.
+5. From then on every Hover payload the device sends carries the chain.
+   Its contacts keep their shared keys until the next Hover exchange
+   with each, which gives both phones that exchange's key (In-Person
+   Exchange E12). No contact is marked as waiting.
+6. The owner's other devices are linked again (Keys and Cards E6); a
+   link sends no seed and carries the chain.
 
-**D7. Accepting.** A contact reads a move only inside the Hover payload
-of the identity it names (In-Person Exchange E12). It MUST check, in
-this order, and refuse the payload at the first check that fails:
+**Later**: the move is also sent to every contact remotely until each
+acknowledges it, the rekey runs over C1 and C2 with the offer signed by
+the newest key, and new share blobs follow for the following key (D3).
 
-1. The move has exactly D6's layout: the magic `VMV2`, `alg = 0x01`,
-   a key length of 32, a `following` whose algorithm byte is `0x01`, a
-   signature length of 64, and no byte after the signature. Any other
-   `alg` is refused before the key is read (D1).
-2. `next_pk` is the canonical encoding of an Ed25519 point that does not
-   have small order, and is not `old_pk`.
-3. *Replay and one successor.* When a move revealing `next_pk` was kept
-   before: if it named the same `old_pk` and the same `following`, this
-   is a replay, and the payload is read as if it carried no move;
-   otherwise the move is refused. A contact keeps the first valid move
-   for a given `next_pk`.
-4. When the device holds no exchanged contact whose identity key is
-   `old_pk`, or holds one with no commitment (D8), the move is ignored:
-   nothing is stored or retired, and the payload is read as if it
-   carried no move. A contact the device has blocked is refused as any
-   exchange with a blocked contact is (In-Person Exchange E8).
-5. The stored commitment's algorithm byte equals `alg`, and its digest
-   equals D1's digest of `next_pk`.
-6. `sig` verifies under `next_pk` over D6's message.
-7. The payload's identity key is `next_pk`, and the commitment its
-   broadcast names is `following`.
+**D7. Checking a chain.** A device checks a chain against its store in
+two phases. Phase one reads nothing but the payload; phase two reads
+the store and plans the change on a working copy `W`, which is written
+only on the save (In-Person Exchange E12) or by a sibling's item (D12).
+The device MUST refuse at the first rule that fails; a refusal changes
+nothing (see the end of this section). `commit(k)` is D1's commitment
+to `k` under the algorithm of the move that reveals `k`.
+
+*Phase one*, with the chain's moves `move_1 .. move_n` revealing
+`k_1 .. k_n` and naming `f_1 .. f_n`, the payload's identity key `id`
+and its broadcast's commitment `F`:
+
+1. The chain field splits into moves with no byte left over. Each move
+   has D6's layout: the magic `VMV2`, `alg = 0x01`, a key length of 32,
+   a `following` whose algorithm byte is `0x01`, and a signature length
+   of 64. Any other `alg` is refused before the key is read (D1).
+2. Each `k_i` is the canonical encoding of an Ed25519 point that does not
+   have small order, and the `k_i` are pairwise distinct.
+3. Each `sig_i` verifies under `k_i` over `move_i`'s signed bytes `m`.
+4. For `i` from 1 to `n − 1`, `f_i` equals `commit(k_(i+1))`.
+5. When `n > 0`: `k_n = id` and `f_n = F`.
+
+*Phase two*, for `j` from 1 to `n`, on `W`:
+
+1. When `W` keeps a move revealing `k_j`: if it named `f_j`, the step
+   was applied before, go to the next `j`; otherwise refuse (one
+   successor for a next key).
+2. Let `S` be the contacts in `W` whose stored commitment equals
+   `commit(k_j)`. When `S` is empty, go to the next `j`. When `S` holds
+   more than one contact, refuse (provisional).
+3. Let `P` be the one contact in `S`. Refuse when `P`'s identity key is
+   `k_j`, or when the device has blocked `P`.
+4. When `W` holds another contact `Q` under `k_j`: refuse unless `Q`
+   holds no commitment or holds `f_j`; otherwise `P` folds into `Q` as
+   C4 says, and the contact that remains is under `k_j` (provisional).
+   Otherwise `P` moves to the contact id of `k_j` with everything that
+   names it, as C3 does.
+5. The contact under `k_j` takes the commitment `f_j` and keeps `P`'s
+   trust level, the exchange facts it is derived from, its notes,
+   groups, visibility rules and settings; the recovered flag is not set
+   (Keys and Cards G3, ADR-034 amendment).
+6. `W` keeps the move (`k_j`, `f_j`) and records `P`'s former identity
+   key as retired (D11).
+
+After the last `j`: when `W` holds a contact under `id` with a
+commitment other than `F`, refuse. This is the broadcast's commitment
+check of Keys and Cards A4b, made after the plan so that a contact that
+just moved, or folded, under `id` is compared with what it now holds.
+
+The plan **moved** a contact when step 4 ran at least once. After the
+plan the device **holds** the peer when `W` holds a contact under `id`,
+whether the plan moved it there or it was there before. A chain
+whose phase two moves nothing, because no contact's commitment matches
+any revealed key, changes nothing in the store and retires nothing.
 
 A refusal fails the exchange as any refused payload does (In-Person
-Exchange E3): no confirm leaves the phone, and the contact keeps its
+Exchange E3), or drops a sibling's item (D12). Every contact keeps its
 identity key, commitment, registry, device pins, shared key, ratchet
-and trust level, the kept moves and the retired keys as they were.
+and trust level, and the kept moves and retired keys stay as they were.
 
-A move that passed is applied when the session is Finalized, without
-asking the person: the commitment check is the authorization, and the
-exchange is the rekey (provisional; In-Person Exchange E12 says how the
-two statements of E7 read). In **one storage transaction** the device
-
-- gives the contact the identity key `next_pk`, moving it to the
-  contact id of that key with everything that names it, as C3 does;
-  when the device already holds a contact under `next_pk`, the old
-  contact folds into it as C4 says, and the rest of this list applies
-  to the contact that remains (provisional);
-- replaces its commitment with `following`;
-- replaces its registry and device pins with those of the payload's
-  broadcast, dropping every pin of the old identity's devices;
-- gives it the exchange's key `T` and a fresh ratchet, and the card the
-  payload carries, as a first meeting does (In-Person Exchange E8);
-- keeps its trust level, the exchange facts it is derived from, its
-  notes, groups, visibility rules and settings, and does not set the
-  recovered flag (Keys and Cards G3, ADR-034 amendment);
-- keeps the move (`old_pk`, `alg`, `next_pk`, `following`) and records
-  `old_pk` as a retired key (D11).
-
-A failed write leaves none of it behind. Only after the write succeeded
-does the session show `DON-RECO`. A second move, from `next_pk` to the
-key `following` names, is checked against `following` in the same way,
-so an identity can move from A to B and then from B to C.
+An identity can move from A to B and later from B to C: a contact
+pinned at A that missed the first move applies both from the chain at
+its next meeting. Applying the plan is part of the save's single
+transaction (In-Person Exchange E12); a failed write leaves none of it.
 
 **D8. Contacts without a commitment.** A contact made before this
 revision, or by an exchange that carries no broadcast (QR, Glance, NFC
 and Link), holds no commitment until a Hover exchange gives it one
-(D1). It ignores any move (D7, step 4) and stays explicitly unpinned: it
-confirms a moved identity only in person, and the moved identity is then
-a new contact under `next_pk`, while the old contact stays as it was.
+(D1). No revealed key matches it, so it does not move (D7, phase two,
+step 2), and the moved identity is saved as a new contact while the old
+one stays as it was and is not retired. The same holds for a contact
+whose identity revocation was received before the move (C, the
+revocation and its tombstone): that contact is gone, the move finds
+nothing to continue, and meeting again makes a new contact.
 
 **D9. Notice.** A contact may opt in, on its own side, to be told that a
 contact's old identity was replaced; nothing is shown otherwise.
 
-**D10. Paper sheet.** The next seed written down: 24 words from a
+**D10. Paper sheet.** A next seed written down: 24 words from a
 vendored list of 2,048 words, with a SHA-256 checksum, and an optional
 passphrase kept apart, stretched with Argon2id and bound with HKDF. It
 is not compatible with BIP39 and says so. The word list, the checksum's
-width and the passphrase's binding are not fixed by this revision.
-**Later**: guardians' shares hold the same seed.
+width and the passphrase's binding are not fixed by this revision. A
+sheet serves one move: once its seed is the identity seed, the sheet
+can no longer move the identity, and the new sheet of D6, step 3, takes
+its place. **Later**: guardians' shares hold the same seed.
 
-**D11. The retired key.** After a move a device MUST refuse `old_pk`
-on every path that creates or updates a contact: an in-person exchange
-in any mode (In-Person Exchange A, B, C, E), a link or relay-mediated
-exchange (Link and Relay-Mediated Exchange), a card update or notice
-card, a registry push or broadcast (Keys and Cards A4), a sibling's
-sync item, the snapshot of a device link (Keys and Cards E6) and a
-restore. A refused exchange fails as an exchange with a blocked contact
-does; a refused update, broadcast or item is dropped. In each case the
-store is unchanged. A sibling applies a contact's move only from a
-sync item that carries the move itself, and checks it as D7 does
-(vauchi/private#1571). The kept moves and the retired keys travel with
-the contacts to the owner's other devices and into the full backup;
-their encoding there is not fixed by this revision.
+**D11. The retired key.** After a plan retires a key (D7, phase two,
+step 6), a device MUST refuse that key on every path that creates or
+updates a contact: an in-person exchange in any mode (In-Person
+Exchange A, B, C, E), a link or relay-mediated exchange (Link and
+Relay-Mediated Exchange), a card update or notice card, a registry push
+or broadcast (Keys and Cards A4b), a sibling's sync item, the snapshot
+of a device link (Keys and Cards E6) and a restore. A refused exchange
+fails as an exchange with a blocked contact does; a refused update,
+broadcast or item is dropped. In each case the store is unchanged. The
+kept moves and the retired keys travel with the contacts to the owner's
+other devices and into the full backup; their encoding there is not
+fixed by this revision.
+
+**D12. A sibling's move item** (provisional; vauchi/private#1571). The
+device that saved a move puts, in the save's transaction, one sync item
+for its siblings (Card Update and Sync E) carrying: the moves it applied
+for that contact, oldest first; the broadcast of the payload; and the
+contact's new shared key, 32 bytes. Its encoding is not fixed by this
+revision. A sibling needs no session. It MUST check, in this order, and
+drop the item with its store unchanged at the first failure:
+
+1. Phase one of D7 over the item's moves, with `id` the last revealed
+   key and `F` the broadcast's commitment; and Keys and Cards A4b's
+   checks of the broadcast under `id`.
+2. The item starts at the sibling's pin: after skipping the moves the
+   sibling already keeps with the same `following` (all kept: a replay,
+   which changes nothing), the first remaining move reveals a key whose
+   commitment exactly one of the sibling's contacts holds.
+3. Phase two of D7 from that move, and its check after the last `j`.
+
+It then writes, in one transaction, the plan and, for the contact under
+`id`, the item's shared key, a fresh ratchet that it bootstraps as for
+any contact, and the broadcast's registry and device pins. A sibling
+applies a contact's move only from such an item; a `ContactRekeyed`
+item without the moves changes nothing.
 
 ### Security considerations (D)
 
 - A copy of the old seed, on a stolen phone or in a backup, cannot
-  produce a move: the next seed is in no backup, link, sync or mask,
-  and a move signed by the current key does not verify under the
-  committed key.
+  extend the chain: the next seed is in no backup, link, sync or mask,
+  and a move only passes under the committed key. A move made on a kept
+  root also replaces its device keys (D6, step 4.4), so a copy of the
+  device taken before the move holds no key the moved identity
+  certifies.
 - The current key signs the broadcast that carries the commitment, but
   a contact keeps the first commitment it was given and refuses a
-  broadcast that names another (Keys and Cards A4). A contact that holds
-  none yet takes the first one an in-person Hover exchange shows it, so
-  a thief meeting a new contact under a stolen key gives a commitment of
-  its own.
-- Two moves for one next key cannot both be kept (D7, step 3).
-- A move the device cannot check (no contact for `old_pk`, or one
-  without a commitment) changes nothing and retires nothing, so a peer
-  cannot use a move to make a phone refuse someone else's key.
-- Limits in the first release: a contact refuses the old identity only
-  after it has the move, which means after meeting again; someone who
-  lost every device and has no sheet cannot move; the next seed has one
-  lock, the app password, and an install without an app password moves
-  from the sheet alone; after a move the owner links the other devices
-  again; messages read before the move stay read; a found sheet, with
-  its passphrase, is as good as the owner. The guardian half of ADR-083
-  (any threshold of shares rebuilds the next key, fewer do not) is not
-  in the first release and nothing shows it.
+  broadcast that names another (Keys and Cards A4b). A contact that
+  holds none yet takes the first one an in-person Hover exchange shows
+  it, so a thief meeting a new contact under a stolen key gives a
+  commitment of its own.
+- A move does not name the key it retires, and a commitment is public:
+  every broadcast shows one. Someone who meets a contact in person can
+  pin a commitment copied from another identity. When the copied
+  commitment is the only one matching, the plan moves that person's own
+  contact entry to the other identity; when it matches as well as the
+  real one, the plan refuses (D7, phase two, step 2) and that contact
+  cannot follow the real identity until one of the two contacts is
+  removed (provisional).
+- A chain the device cannot connect to any contact's commitment changes
+  nothing and retires nothing, so a peer cannot use a chain to make a
+  phone refuse someone else's key.
+- **Limits in the first release:**
+  - A contact refuses the old identity only once it has the move, which
+    means after meeting again.
+  - Someone who lost every device and has no sheet cannot move.
+  - The next seed has one lock, the app password; an install without an
+    app password moves from the sheet alone.
+  - Recovering twice from the same sheet makes two successors, with two
+    different following commitments; each contact keeps whichever it
+    meets first and refuses the other (D7, phase two, step 1). After a
+    move the old sheet is dead (D10).
+  - An install restored from a sheet holds only the move it makes, not
+    the earlier ones; a contact pinned before an earlier move treats it
+    as new (D8).
+  - Past 29 moves the oldest are not sent (D6).
+  - A contact whose identity revocation arrived before the move does
+    not move; meeting again makes a new contact (D8).
+  - After a move the owner links the other devices again.
+  - Messages read before the move stay read; a found sheet, with its
+    passphrase, is as good as the owner.
+  - The guardian half of ADR-083 (any threshold of shares rebuilds the
+    next key, fewer do not) is not in the first release and nothing
+    shows it.
 - Nothing backs this section yet: S16 is planned.
 
 ## State machine
@@ -1050,11 +1137,13 @@ contact, with a reminder time the shell supplies; the 7-day
 
 Under D (proposed): a contact goes from *unpinned* (no commitment) to
 *pinned* at its first in-person Hover exchange that shows a broadcast
-(D1), and from *pinned* to *moved* when a move passes D7, which pins it
-again on `following`; the old key is then *retired* on that device
-(D11). The owner's device goes from *holding a next seed*, or holding
-none without an app password, to *moved*, with its contacts *waiting
-for the move* until each contact's `DON-RECO` is read (D6).
+(D1), and from *pinned* to *moved* by each step of a chain that D7's
+plan applies, which pins it again on that move's `following`; each key
+it leaves is then *retired* on that device (D11). The owner's device
+goes from *holding a next seed*, or holding none without an app
+password, through *showing a new sheet* when D6, step 3, asks for one,
+to *moved*, with a longer chain and fresh device keys; it keeps no
+per-contact state about the move (D6).
 
 ## Failure cases
 
@@ -1073,11 +1162,13 @@ for the move* until each contact's `DON-RECO` is read (D6).
 - Rate limit on the relay's recovery routes: `429` on the direct
   routes, an in-band `rate limit exceeded` error over OHTTP; retry
   later.
-- Under D (proposed): a move with an unknown algorithm byte, a wrong
-  layout, a key that misses the stored commitment, a signature that
-  does not verify, a second move for a kept next key, or a payload whose
-  identity or commitment does not follow the move: the exchange fails
-  (In-Person Exchange E3) and the contact is unchanged (D7). An
+- Under D (proposed): a chain with an unknown algorithm byte, a wrong
+  layout, a broken link, a signature that does not verify, a last key
+  other than the payload's identity, a second move for a kept next key,
+  two contacts matching one revealed key, or a contact under the
+  identity whose commitment differs from the broadcast's: the exchange
+  fails (In-Person Exchange E3), or a sibling's item is dropped, and
+  the store is unchanged (D7, D12). An
   exchange under a retired key fails as one with a blocked contact does
   (D11).
 
