@@ -16,10 +16,13 @@
 ## Goal
 
 Section D (ADR-083, proposed, not built) replaces how a recovery reaches
-contacts: the owner moves to a pre-committed next key that guardians
-rebuild in person, and a contact checks it against the commitment it
-received at the exchange. Where D and parts A to C differ, D governs
-once it ships; the notes in A11, B, C and C3 say which parts it retires.
+contacts: the owner moves to a pre-committed next key, and a contact
+checks it against the commitment it received at an in-person exchange.
+In the first release the move is made from the paper sheet or from a
+root device the owner still holds; the guardians' rebuild of the next
+key is later work (D, first paragraphs). Where D and parts A to C
+differ, D governs once it ships; the notes in A11, B, C and C3 say which
+parts it retires.
 
 A person who loses every device, and with it the seed, can get their
 identity and contacts back through people they chose in advance, with
@@ -42,8 +45,9 @@ stores the pieces can read none of them.
   shared key on it.
 - **Relay**: stores sealed guardian entries and recovery proofs it
   cannot read, seeing only each proof's version byte and new key; the
-  attacker of both models owns it and the network. Under D the relay
-  holds no guardian set: shares travel as blobs between contacts.
+  attacker of both models owns it and the network. Under D's later
+  guardian half the relay holds no guardian set: shares travel as blobs
+  between contacts (D3, not in the first release).
 
 ---
 
@@ -339,9 +343,9 @@ same identity; it rekeys no contact.
 
 ### Recovery backup transport (A11, P33; implementation in progress)
 
-Under D, the shares handed back rebuild the next key as well as the
-backup key, and the restore ends in a move (D6), not in the same
-identity.
+Under D's later guardian half (not in the first release), the shares
+handed back rebuild the next key as well as the backup key, and the
+restore ends in a move (D6), not in the same identity.
 
 The share is shown by QR and names the encrypted backup's SHA-256. A
 backup travels in the A7 piece encoding over the meeting's Bluetooth
@@ -634,8 +638,10 @@ of 2026-10-30:
 ## C. After recovery: the old contacts
 
 D replaces the rotation below (policy guardians, the certificate) with
-the move to the pre-committed next key; the rekey wire of C1 and C2
-stays and carries the move (D7).
+the move to the pre-committed next key. In the first release a contact
+receives the move at an in-person Hover exchange, which is also the
+rekey (D7); carrying the move remotely over the rekey wire of C1 and C2
+is later work.
 
 This section is compromise rotation: moving contacts to a new identity
 after a device holding the identity's keys was stolen unlocked
@@ -789,84 +795,248 @@ recovery only while the old key is still in the owner's hands.
 
 ## D. The move to the pre-committed next key (ADR-083; proposed, not built)
 
-**D1. The commitment.** Every identity has a current key and a next key
-`next_pk`. The commitment is
-`SHA-256("vauchi-next-identity-commitment-v1" || next_pk)`. It travels
-with the card at the in-person exchange, outside the QR code, and the
-contact stores it with the contact's key; device sync and the contact's
-backup carry it. The commitment MUST change only through a move (D6),
-never by a message the current key signs.
+> **Status: proposed, not built.** D1, D2, D6, D7, D8, D10 and D11 are
+> the format revision of vauchi/private#1392 (SC-85). It goes together
+> with the custody of Keys and Cards A7, the broadcast version 4 of
+> Keys and Cards A4, the device link version 3 of Keys and Cards E6 and
+> the Hover payload version 4 of In-Person Exchange E12
+> (vauchi/private#1098, SC-77). Core implements none of it yet. A rule
+> marked *provisional* is a choice the design left open; the simplest
+> one is written here, and it is reviewed again before code.
 
-**D2. The next seed.** The phone that makes the next seed keeps it
-under two locks: XChaCha20-Poly1305 under an Argon2id key from the app
-password, and a non-exportable hardware key held by the hardware shell
-(`CreateUserPresenceSecret`, `RevealUserPresenceSecret`). It MUST NOT
-enter a backup or device sync. Opening it needs the app password and is
-refused in a duress session. A desktop without a hardware keystore keeps
-the first lock alone.
+For the first release the owner decided a reduced form of ADR-083 on
+2026-12-11: a move is made from the paper sheet or from a root device
+the owner still holds, and a contact receives it at the next in-person
+Hover exchange, which is also the rekey. The guardians' rebuild of the
+next key (D3 to D5), a sealed blob on every contact's device, a second
+hardware lock on the next seed, and a move sent remotely over the rekey
+wire of C1 and C2 are **later** work. They stay below as the target
+design and are marked so.
 
-**D3. Share blobs.** The next seed and the backup key are split with
-Shamir at the social-recovery threshold (one guardian from each group,
-A). Every contact's device holds one sealed blob per contact, of one
-fixed size for every blob: a share for a guardian, filler for any other
-contact. It travels with updates or at an exchange and is kept in the
-holder's own backup. Nothing on the relay names a guardian.
-
-**D4. Guardian changes.** Adding or removing a guardian re-splits the
-same secret (D2's password required) and sends a new blob to every
-contact; each guardian's device replaces its old share. A guardian's
-device that has not received the update keeps the old share until it
-does.
-
-**D5. Release.** The owner's phone shows a recovery request. In person,
-a guardian's device opens the blob it holds for the owner; only if it is
-a share does it ask the guardian to confirm, face to face, that this is
-the owner, then hands the share over locally by QR (P33). A device
-holding filler says it has nothing to give.
-
-**D6. The move.** With enough shares (or the paper sheet, D10) the phone
-rebuilds `next_pk`'s seed and the backup key, makes the following next
-key and signs
+**D1. The commitment.** Every identity has a current key and a next
+key `next_pk` of the algorithm `alg`. The commitment to it is
 
 ```text
-"VMV1" || old_pk(32) || next_pk(32) || next_commitment(32) || sig(64)
-sig = Ed25519(next_sk, "vauchi-identity-move-v1" || old_pk || next_pk || next_commitment)
+digest     = SHA-256("vauchi-next-identity-commitment-v2" || alg(1)
+                     || len16_be(next_pk) || next_pk)
+commitment = alg(1) || digest(32)                                   33 bytes
 ```
 
-It sends the move to every contact and again until each acknowledges
-it, as the registry handshake does; an offline contact receives it at
-the next in-person meeting. It then sends new blobs for the following
-next key (D3) and links the owner's other devices again in person.
+`alg` is one byte. `0x01` is Ed25519, whose `next_pk` is the 32-byte
+public key; it is the only value this revision accepts. Any other
+value, `0x00` included, is refused wherever a commitment or a move is
+read (DC-01): the receiver MUST NOT read the bytes that follow as an
+Ed25519 key or try another algorithm, and keeps what it held before.
+The length prefix is two bytes, big endian, so that a later algorithm
+with a longer key (an ML-DSA-44 key is 1,312 bytes, ADR-062) needs a
+new `alg` and no new construction (ADR-083 amendment 2026-11-25). The
+algorithm byte travels in the clear before the digest, so that a
+receiver refuses an unknown algorithm when the commitment arrives,
+before any move reveals a key (provisional).
 
-**D7. Accepting.** A contact accepts a move only when the commitment it
-holds for `old_pk` equals the hash of the revealed `next_pk` and the
-signature verifies. It then rekeys with the moved identity over C1 and
-C2, the offer signed by `next_pk`; stores `next_commitment`; keeps the
-contact's trust level (ADR-034 amendment); and from then on refuses
-anything signed by `old_pk`. A contact MUST keep the first valid move
-for a given `next_pk` and refuse any other move revealing it.
+A commitment travels in one place only: the root's signed registry
+broadcast (Keys and Cards A4, broadcast version 4). A contact takes it
+from the broadcast of an in-person Hover exchange (In-Person Exchange
+E12) and keeps the first one it was given; no later exchange, registry
+push or sync replaces it (Keys and Cards A4 says what a receiver does
+with a broadcast that names another). It changes only through a move
+(D6, D7), never through anything the current key signs.
 
-**D8. Contacts without a commitment** (exchanged before D ships) confirm
-a moved identity only in person, through the reconnect.
+**D2. The next seed.** The next key is the Ed25519 key pair whose
+secret is a 32-byte next seed, with no derivation, as the identity key
+is the seed's (Keys and Cards A2); a move makes the next seed the
+identity seed. The root device that made it keeps it only when the
+install has an app password: wrapped with XChaCha20-Poly1305 under a
+key from Argon2id over the app password, with a random 16-byte salt
+and the parameters of the backup key (Keys and Cards B3, provisional).
+It MUST NOT enter a backup, a device link, device sync or the duress
+mask; opening it needs the app password and is refused in a duress
+session. An install without an app password keeps no next seed, only
+its commitment, and moves from the paper sheet alone (D10). In neither
+case does the current key grant a move. **Later**: a second lock, a
+non-exportable hardware key the hardware shell holds
+(`CreateUserPresenceSecret`, `RevealUserPresenceSecret`); a desktop
+without a hardware keystore would keep the first lock alone.
+
+**D3. Share blobs (later, not in the first release).** The next seed
+and the backup key are split with Shamir at the social-recovery
+threshold (one guardian from each group, A). Every contact's device
+holds one sealed blob per contact, of one fixed size for every blob: a
+share for a guardian, filler for any other contact. It travels with
+updates or at an exchange and is kept in the holder's own backup.
+Nothing on the relay names a guardian.
+
+**D4. Guardian changes (later).** Adding or removing a guardian
+re-splits the same secret (D2's password required) and sends a new blob
+to every contact; each guardian's device replaces its old share. A
+guardian's device that has not received the update keeps the old share
+until it does.
+
+**D5. Release (later).** The owner's phone shows a recovery request.
+In person, a guardian's device opens the blob it holds for the owner;
+only if it is a share does it ask the guardian to confirm, face to
+face, that this is the owner, then hands the share over locally by QR
+(P33). A device holding filler says it has nothing to give.
+
+**D6. The move.** A move reveals the next key and names the one after
+it:
+
+```text
+move = "VMV2" || alg(1) || old_pk(32) || len16_be(next_pk) || next_pk
+       || following(33) || len16_be(sig) || sig
+sig  = Sign_alg(next_sk, "vauchi-identity-move-v2" || alg || old_pk
+                || len16_be(next_pk) || next_pk || following)
+```
+
+`old_pk` is the identity key the move retires: 32 bytes, since every
+identity key is Ed25519 in this revision. `following` is the commitment
+(D1) to the key after `next_pk`, made at the move. `alg` names the
+algorithm of `next_pk` and `sig`, and MUST equal the algorithm byte of
+`following` in this revision, which accepts `0x01` alone. Under
+`0x01`, `next_pk` is 32 bytes, `sig` is an Ed25519 signature of 64
+bytes, and a move is exactly 170 bytes. The algorithm byte comes before
+the key it governs, and the signature covers every byte before it but
+the magic (provisional).
+
+In the first release the owner makes a move on a device in one of two
+ways: by typing the paper sheet (D10) into it, or by confirming on a
+root device it still holds with the app password (D2). The device then,
+in one transaction:
+
+1. makes a following next seed and its commitment `following`;
+2. signs the move with `next_sk`;
+3. replaces its identity seed with the next seed, so `next_pk` is the
+   identity key, and keeps the following next seed as D2 says;
+4. signs a registry and a broadcast (Keys and Cards A4) that name this
+   device alone and the commitment `following`;
+5. marks every exchanged contact it holds as waiting for the move.
+
+A contact waiting for the move is held as a restored contact waiting for
+its rekey is (C5): the device keeps its old shared key, states in a
+Hover exchange that it does not hold that contact (In-Person Exchange
+E7), and takes the exchange's key only on the contact's verified
+`DON-RECO`, read in `DON5` or `BTH5` (In-Person Exchange E8). While any
+contact waits, every Hover payload the device sends carries the move
+(In-Person Exchange E12, provisional). The owner's other devices are
+linked again (Keys and Cards E6), which sends no seed. **Later**: the
+move is also sent to every contact remotely until each acknowledges it,
+the rekey runs over C1 and C2 with the offer signed by `next_pk`, and
+new share blobs follow for the following key (D3).
+
+**D7. Accepting.** A contact reads a move only inside the Hover payload
+of the identity it names (In-Person Exchange E12). It MUST check, in
+this order, and refuse the payload at the first check that fails:
+
+1. The move has exactly D6's layout: the magic `VMV2`, `alg = 0x01`,
+   a key length of 32, a `following` whose algorithm byte is `0x01`, a
+   signature length of 64, and no byte after the signature. Any other
+   `alg` is refused before the key is read (D1).
+2. `next_pk` is the canonical encoding of an Ed25519 point that does not
+   have small order, and is not `old_pk`.
+3. *Replay and one successor.* When a move revealing `next_pk` was kept
+   before: if it named the same `old_pk` and the same `following`, this
+   is a replay, and the payload is read as if it carried no move;
+   otherwise the move is refused. A contact keeps the first valid move
+   for a given `next_pk`.
+4. When the device holds no exchanged contact whose identity key is
+   `old_pk`, or holds one with no commitment (D8), the move is ignored:
+   nothing is stored or retired, and the payload is read as if it
+   carried no move. A contact the device has blocked is refused as any
+   exchange with a blocked contact is (In-Person Exchange E8).
+5. The stored commitment's algorithm byte equals `alg`, and its digest
+   equals D1's digest of `next_pk`.
+6. `sig` verifies under `next_pk` over D6's message.
+7. The payload's identity key is `next_pk`, and the commitment its
+   broadcast names is `following`.
+
+A refusal fails the exchange as any refused payload does (In-Person
+Exchange E3): no confirm leaves the phone, and the contact keeps its
+identity key, commitment, registry, device pins, shared key, ratchet
+and trust level, the kept moves and the retired keys as they were.
+
+A move that passed is applied when the session is Finalized, without
+asking the person: the commitment check is the authorization, and the
+exchange is the rekey (provisional; In-Person Exchange E12 says how the
+two statements of E7 read). In **one storage transaction** the device
+
+- gives the contact the identity key `next_pk`, moving it to the
+  contact id of that key with everything that names it, as C3 does;
+  when the device already holds a contact under `next_pk`, the old
+  contact folds into it as C4 says, and the rest of this list applies
+  to the contact that remains (provisional);
+- replaces its commitment with `following`;
+- replaces its registry and device pins with those of the payload's
+  broadcast, dropping every pin of the old identity's devices;
+- gives it the exchange's key `T` and a fresh ratchet, and the card the
+  payload carries, as a first meeting does (In-Person Exchange E8);
+- keeps its trust level, the exchange facts it is derived from, its
+  notes, groups, visibility rules and settings, and does not set the
+  recovered flag (Keys and Cards G3, ADR-034 amendment);
+- keeps the move (`old_pk`, `alg`, `next_pk`, `following`) and records
+  `old_pk` as a retired key (D11).
+
+A failed write leaves none of it behind. Only after the write succeeded
+does the session show `DON-RECO`. A second move, from `next_pk` to the
+key `following` names, is checked against `following` in the same way,
+so an identity can move from A to B and then from B to C.
+
+**D8. Contacts without a commitment.** A contact made before this
+revision, or by an exchange that carries no broadcast (QR, Glance, NFC
+and Link), holds no commitment until a Hover exchange gives it one
+(D1). It ignores any move (D7, step 4) and stays explicitly unpinned: it
+confirms a moved identity only in person, and the moved identity is then
+a new contact under `next_pk`, while the old contact stays as it was.
 
 **D9. Notice.** A contact may opt in, on its own side, to be told that a
 contact's old identity was replaced; nothing is shown otherwise.
 
-**D10. Paper sheet.** An advanced option: 24 words with an optional
-passphrase kept apart; with a passphrase the next seed derives from both,
-as BIP39 does. Guardians' shares hold the same seed.
+**D10. Paper sheet.** The next seed written down: 24 words from a
+vendored list of 2,048 words, with a SHA-256 checksum, and an optional
+passphrase kept apart, stretched with Argon2id and bound with HKDF. It
+is not compatible with BIP39 and says so. The word list, the checksum's
+width and the passphrase's binding are not fixed by this revision.
+**Later**: guardians' shares hold the same seed.
+
+**D11. The retired key.** After a move a device MUST refuse `old_pk`
+on every path that creates or updates a contact: an in-person exchange
+in any mode (In-Person Exchange A, B, C, E), a link or relay-mediated
+exchange (Link and Relay-Mediated Exchange), a card update or notice
+card, a registry push or broadcast (Keys and Cards A4), a sibling's
+sync item, the snapshot of a device link (Keys and Cards E6) and a
+restore. A refused exchange fails as an exchange with a blocked contact
+does; a refused update, broadcast or item is dropped. In each case the
+store is unchanged. A sibling applies a contact's move only from a
+sync item that carries the move itself, and checks it as D7 does
+(vauchi/private#1571). The kept moves and the retired keys travel with
+the contacts to the owner's other devices and into the full backup;
+their encoding there is not fixed by this revision.
 
 ### Security considerations (D)
 
-- A thief holding the old device or a copied backup cannot produce a
-  move: the next seed is on no copy and in no backup.
-- Two phones rebuilding the next key rebuild the same key; the fork rule
-  (D7) keeps one successor.
-- Limits: guardians acting together can move the identity; a contact
-  accepts the old key until it has the move; messages read before the
-  move stay read; the sheet (with its passphrase) is as good as the
-  guardians; a thief with the phone and the app password who meets
-  accomplices in person can add them as guardians.
+- A copy of the old seed, on a stolen phone or in a backup, cannot
+  produce a move: the next seed is in no backup, link, sync or mask,
+  and a move signed by the current key does not verify under the
+  committed key.
+- The current key signs the broadcast that carries the commitment, but
+  a contact keeps the first commitment it was given and refuses a
+  broadcast that names another (Keys and Cards A4). A contact that holds
+  none yet takes the first one an in-person Hover exchange shows it, so
+  a thief meeting a new contact under a stolen key gives a commitment of
+  its own.
+- Two moves for one next key cannot both be kept (D7, step 3).
+- A move the device cannot check (no contact for `old_pk`, or one
+  without a commitment) changes nothing and retires nothing, so a peer
+  cannot use a move to make a phone refuse someone else's key.
+- Limits in the first release: a contact refuses the old identity only
+  after it has the move, which means after meeting again; someone who
+  lost every device and has no sheet cannot move; the next seed has one
+  lock, the app password, and an install without an app password moves
+  from the sheet alone; after a move the owner links the other devices
+  again; messages read before the move stay read; a found sheet, with
+  its passphrase, is as good as the owner. The guardian half of ADR-083
+  (any threshold of shares rebuilds the next key, fewer do not) is not
+  in the first release and nothing shows it.
+- Nothing backs this section yet: S16 is planned.
 
 ## State machine
 
@@ -877,6 +1047,14 @@ and re-sealed`. Contact (Core API only; no shipped screen reaches it yet): proof
 `reject` or `remind later` (`RecoveryResponse`, saved per claim and
 contact, with a reminder time the shell supplies; the 7-day
 `RecoveryReminder` default is not on this path).
+
+Under D (proposed): a contact goes from *unpinned* (no commitment) to
+*pinned* at its first in-person Hover exchange that shows a broadcast
+(D1), and from *pinned* to *moved* when a move passes D7, which pins it
+again on `following`; the old key is then *retired* on that device
+(D11). The owner's device goes from *holding a next seed*, or holding
+none without an app password, to *moved*, with its contacts *waiting
+for the move* until each contact's `DON-RECO` is read (D6).
 
 ## Failure cases
 
@@ -895,6 +1073,13 @@ contact, with a reminder time the shell supplies; the 7-day
 - Rate limit on the relay's recovery routes: `429` on the direct
   routes, an in-band `rate limit exceeded` error over OHTTP; retry
   later.
+- Under D (proposed): a move with an unknown algorithm byte, a wrong
+  layout, a key that misses the stored commitment, a signature that
+  does not verify, a second move for a kept next key, or a payload whose
+  identity or commitment does not follow the move: the exchange fails
+  (In-Person Exchange E3) and the contact is unchanged (D7). An
+  exchange under a retired key fails as one with a blocked contact does
+  (D11).
 
 ## Vectors
 
