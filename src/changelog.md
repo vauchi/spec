@@ -36,8 +36,10 @@ Each spec tag maps to the Core commit it was extracted from.
   move for the key it waits for, a copy's included; the old sheet is
   dead only where the move was applied; a commitment copied after the
   move stays where it is; two commitments shown to two of a person's
-  devices leave them on different keys. The two-successors offer says
-  either may be the owner and asks for a new exchange only in person.
+  devices leave them on different keys, and so do two successors for
+  one key or a copied commitment pinned at one of them, even under one
+  commitment. The two-successors offer says either may be the owner and
+  asks for a new exchange only in person.
 
 - One format revision for linked devices without the seed and the
   next-key commitment, proposed and not built (owner decision

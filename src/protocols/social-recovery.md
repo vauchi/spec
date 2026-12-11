@@ -1135,7 +1135,14 @@ clocks agree. Siblings that were shown two different commitments for
 one identity, which only a holder of that identity's key can show, each
 keep the first they were given (D1) and drop the other's item at D7's
 check after the last `j`, so their keys for that contact differ until
-one of them removes it.
+one of them removes it. Siblings split the same way, also under one
+commitment, when one key has two successors (D7, two successors), each
+applying the move it was shown first and dropping the other's items
+that carry the other move at D7's phase two, step 1; and when one of
+them holds a commitment copied and pinned in person that matches a
+revealed key as well as the real one, so that it drops the other's
+items at step 2 (the security considerations below). The contact those
+moves reach can then hold a different key at each.
 
 A sibling applies a contact's move only from such an item. The item is
 as authentic as the own-device stream that carries it (Card Update and
