@@ -8,6 +8,26 @@ Each spec tag maps to the Core commit it was extracted from.
 
 ## Unreleased
 
+- Glance and Link carry the sender's device registry, so card updates
+  reach the contacts they make (vauchi/private#1572; core!2580, not on
+  Core `main` yet). In-Person Exchange B: the Bluetooth handshake of
+  version 5 seals the card with the signed registry and a device proof
+  over the handshake transcript; the sender checks the 28 928-byte
+  transfer limit and opens its own envelope before sending; a side that
+  carries a registry refuses a peer without one; the registry is saved
+  with its pins in the contact's transaction; a build without the
+  notice core does not start Glance. Link and Relay-Mediated Exchange
+  A9, A10 and A12: the card payload of version 4 with the registry and
+  a device proof; a payload without one is refused; a repeat Link of a
+  held contact saves the registry and nothing else, and nothing for a
+  blocked one; held and the contact limit are decided in the saving
+  transaction; the sender stops on a card it cannot sign, that its own
+  parse refuses or that is over the deposit limit once sealed. E3: the
+  device that signs a carried registry is in cohort 1. E8: a registry
+  re-sent at the version held pins its keys when no pins are held.
+  Social Recovery D8 says why Glance and Link give no commitment. No
+  claim changes status.
+
 - The same format revision after review (proposed, not built): a move
   no longer names the key it retires, and a contact finds the contact
   it continues by the commitment it holds, so the sheet alone can move
