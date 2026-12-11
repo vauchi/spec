@@ -191,6 +191,12 @@ alone and with the OHTTP relay, at every growth stage. The claims below
 cover the key delivery of one cohort; the other stages are in ADR-081's
 growth plan, not claimed here.
 
+The limit that holds through the alpha (owner, 2026-12-01): Through the
+alpha one organisation runs both relays. By watching alone it cannot
+tell who writes to whom in a cohort; it can tie each device to its
+address and its open minutes, rank people who are online together, and
+nothing yet stops it holding back records to learn more.
+
 These are reviewed claims about a proposed design, the
 [Notice Core](protocols/notice-core.md) of mailbox cohorts (ADR-081),
 not shipped properties: the design is implemented in Core behind the
