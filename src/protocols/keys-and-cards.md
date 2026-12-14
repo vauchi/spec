@@ -885,13 +885,18 @@ Joiner (`DeviceLinkResponderMachine`, built from the scanned
 invitation): `Scanning` → `AwaitingResponse` → `Completed`, `Failed`,
 `Cancelled`; the Quint model below adds an idle state before the scan.
 The relay slots live 300 s. The Quint model
-`device_link_machines.qnt` checks `joiner_seed_implies_registered` and
-`no_device_registered_for_a_failed_joiner` on a reliable relay; the
-same model shows (`lossy_relay`) that a response lost after the host
-confirmed leaves a registered device that never received its seed,
-because the registry is saved before the response is known delivered,
-and (`before_808`) that without the host's expiry check at finalize a
-failed joiner could be registered.
+`device_link_machines.qnt` checks `joiner_seed_implies_registered`,
+`no_device_registered_for_a_failed_joiner`,
+`adopted_joiner_never_revoked_by_own_refusal` and
+`crash_converges_to_same_list` on a reliable relay and (`lossy_relay`)
+on a lossy relay with cancellations and crashes on either side. There a
+response lost after the host confirmed leaves a device that never
+received its seed, because the registry is saved before the response is
+known delivered; that device stays pending, and only the joiner's
+verified signed acknowledgement or its first authenticated own-device
+notice makes it active. The control (`before_808`), without the host's expiry check at
+finalize and without the signed acknowledgement, must make a failed
+joiner's device active.
 
 ### Failure cases
 
