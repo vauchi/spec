@@ -81,9 +81,7 @@ device_exchange = X25519 from HKDF(seed, "Vauchi_Device_Exchange_v2" || i as LE 
 ```
 
 Every device of an identity can compute every other device's keys;
-the index is what distinguishes them. The per-device exchange key is
-what device-to-device ratchets are keyed from
-(`bootstrap_device_pair_ratchet`, info `vauchi-device-pair-ratchet-v1`).
+the index is what distinguishes them.
 
 **A4. Device registry** (`DeviceRegistry`). The list of an identity's
 devices, each `(device_id, exchange_public_key, device_name,
