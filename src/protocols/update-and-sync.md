@@ -208,21 +208,12 @@ own generation counter, which differs from the sender's on the
 responder's side (observed in a test, vauchi/private#943; fixed on
 core `issue/943`, whose test is named in the issue).
 
-**B7. One copy per device** (`encrypt_payload_for_contact_devices`).
-When the contact's device registry is known and the bilateral
-activation handshake (`0x05`/`0x06`) has completed, the payload is
-encrypted once per active peer device under a device-pair ratchet:
-
-```text
-pair_key = HKDF(ikm = X25519(our_device_exchange, their_device_exchange) || shared_key,
-                "vauchi-device-pair-ratchet-v1" || id_lo || device_lo || id_hi || device_hi)
-```
-
-with `(identity, device_id)` pairs in byte order and the smaller pair
-as initiator (`bootstrap_device_pair_ratchet`). Otherwise one copy
-goes through the shared session under device id `[0; 32]`. Each copy
-advances its own ratchet; all are persisted in one savepoint with the
-CEK and the sent version (`seal_and_persist_card_delta`).
+**B7. One copy per device** (`notice/stream/sync_item.rs`). Once the
+contact's signed device registry and activation state are known, registry
+controls and contact payloads use the ordered contact cohort stream in E2.
+The sender seals each sync item once for the recipient cohort and persists
+the pending item with the local mutation. Current producers do not create
+per-device ratchet fallbacks or raw mailbox copies.
 
 **B8. Addressing** (`network/mailbox_token.rs`, `anonymous.rs`,
 `origin_hint.rs`, `http_adapter.rs`). The recipient's mailbox for a
@@ -555,9 +546,7 @@ normal session would, tag and group changes included
   the peer's next message after the device's first reply, whose key
   it held, and nothing after the second reply. Paths
   without forward secrecy, which the claim does not cover: every
-  genesis envelope (C5), card deltas sent that way included; the
-  device-pair initiator's first chain, rooted in the peer's static
-  device exchange key (`bootstrap_device_pair_ratchet`); and all
+  genesis envelope (C5), card deltas sent that way included; and all
   device-to-device sync (E2). Skipped keys have a count bound (1 000 per
   session) but no age limit, so the key of a withheld message stays on
   the device until the message arrives (vauchi/private#946).
