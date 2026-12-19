@@ -446,6 +446,12 @@ Pending items coalesce per `(target_device, conflict_key)` in durable
 storage (`device_sync_pending`) and commit in the same transaction as
 the local mutation.
 
+A new exchange uses `ContactAddedWithRegistry`: one item carries the full
+contact data and the contact's signed registry with pinned device keys.
+The receiver applies both in one transaction, so it never lists a contact
+whose registry is still in transit. `ContactRegistryReceived` remains the
+carrier for later registry updates.
+
 **E2. Encryption and addressing.** Own-device sync items ride over the
 forward-secret own-device cohort stream (`StreamEnvelopeV2`, `format = 2`,
 seal-once multi-recipient body signed by the sender's pinned device
