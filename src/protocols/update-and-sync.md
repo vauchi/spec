@@ -141,6 +141,26 @@ payload's length, so kinds of different sizes land in different
 buckets. A genesis copy (C5) carries the header `(0, 0, 0)` with a
 fresh `dh_public`.
 
+**B5a. Ordered contact stream over cohorts.** Cohort contact controls
+travel in the ordered stream envelope, not in B6's ratchet envelope. The
+application kind in that envelope is distinct from the version byte of
+the payload it carries. Current assignments are:
+
+| Kind | Contact-stream message | Payload and effect |
+|------|------------------------|--------------------|
+| `0x00` | low advance | no application effect |
+| `0x03` | reciprocity confirmation | In-Person Exchange D3 |
+| `0x05` | registry push | `sync/registry_activation.rs` |
+| `0x06` | registry acknowledgement | `sync/registry_activation.rs` |
+| `0x07` | reciprocity answer | In-Person Exchange D3 |
+| `0x0a` | resync request | B9 |
+| `0x14` | identity revocation | signed `IdentityRevoked` |
+
+An answer of kind `0x07` is never answered. A receiver ignores an
+unknown kind without applying an effect. Identity revocation uses `0x14`
+so it cannot be mistaken for a reciprocity answer; pre-alpha deployments
+have no migration or compatibility window.
+
 **B6. Double Ratchet** (`DoubleRatchetState`). Each `(contact, device
 pair)` has one ratchet, seeded at exchange time (`bootstrap_exchange_ratchet`,
 the side with the smaller identity key is initiator):
