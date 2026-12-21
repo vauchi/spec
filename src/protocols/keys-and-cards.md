@@ -424,7 +424,7 @@ never stored: they exist only derived from the SMK in memory.
 ## D. Backups
 
 Source: `vauchi-core/src/identity/mod.rs` (version 4),
-`backup/full_backup.rs` (version 9), `backup/snapshot/` (version 8),
+`backup/full_backup.rs` (version 9), `backup/snapshot/` (version 9),
 `backup/contact_backup.rs`, `backup/key_shard.rs`,
 `api/vauchi/full_backup.rs`.
 
@@ -498,12 +498,12 @@ dimensions, unique ids) before any write, and the restore is one
 transaction on a fresh installation only
 (`full_backup_validation_rejects_invalid_state_before_mutation`).
 
-**D4. Full backup, version 8** (what `Vauchi::export_full_backup`
+**D4. Full backup, version 9** (what `Vauchi::export_full_backup`
 writes today; ADR-080 point 7). Two payloads of one size behind a
 clear, authenticated header, as version 7 wrote them:
 
 ```text
-header  = 0x08 || file_id(16) || salt_0(16) || salt_1(16)
+header  = 0x09 || file_id(16) || salt_0(16) || salt_1(16)
 file    = header || P_0 || P_1, with |P_0| = |P_1|
 P_i     = AEAD_0x03(K_i, frame_i; AD = header)
 K_i     = HKDF-expand(HKDF-extract(none, Argon2id(password_i, salt_i)), "vauchi-backup-v7-payload", 32)
@@ -513,7 +513,7 @@ bucket  = 4096, 8192, ... doubling; past the last power of two that
           fits twice in the 32 MiB file: (32 MiB - 49) / 2 - 41
 ```
 
-The snapshot is D3's with `version: 8`, its identity section naming
+The snapshot is D3's with `version: 9`, its identity section naming
 the device by `device_number`, D1's 16-byte `n` as 32 lower-case hex
 digits, in place of `device_index`; another shape is refused
 (`a_number_field_of_another_shape_is_refused`). Exported from the real
@@ -532,9 +532,10 @@ duress PIN opens the same mask
 (`a_restored_install_opens_the_old_decoys_under_the_old_mask_with_the_duress_pin`,
 `a_restore_keeps_the_password_branch`).
 The real payload also carries `device_registry`, the registry the
-install signed with, naming each device's signing key; a decoy payload
-and older files have none, and a reader from before it refuses a file
-that has one. A restore registers the install as a **new device** of the
+install signed with, naming each device's signing key, and
+`contact_routing`, each exchanged contact's signed registry and
+signing-key pins. These are authenticated routing inputs, not notice-chain
+state; a decoy payload and older files have none. A restore registers the install as a **new device** of the
 identity, never as the backed-up one: signing as that device with a
 fresh key would make every contact that pinned it refuse its card deltas
 for good (vauchi/private#1247). It takes a device index at random in the
@@ -568,7 +569,7 @@ limits and validation are D3's.
 
 **D5. Guardian backup, version 9** (`export_guardian_backup`). The v3
 `FullBackupEnvelope` of D2 (with `version: 9` and D4's `device_number`
-in its identity section), not the version 8 snapshot,
+in its identity section), not the version 9 snapshot,
 encrypted under a random 32-byte backup key `B`, which is
 split among guardians by Shamir's secret sharing (`key_shard.rs`, see
 [Social Recovery](social-recovery.md)):

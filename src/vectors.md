@@ -34,7 +34,7 @@ file the app wrote before version 8, kept as recorded: the
 authenticated `0x07 || file_id || salt_0 || salt_1` header, the slot
 the password opens, its Argon2id base key, the
 `vauchi-backup-v7-payload` key and a complete file), `backup_v8` (the
-file the app writes today: the same layout under `0x08`, the
+version-8 file accepted for import: the same layout under `0x08`, the
 `vauchi-backup-v7-payload` key, and an identity section naming the
 device by `device_number` in hex;
 `backup_v8_vector_opens_its_real_payload_under_its_header_only` and

@@ -347,6 +347,23 @@ impersonation through a stolen identity key, with or without cohorts.
   replaced device starts new directions.
 - **B6, new directions.** When two people verify each other again, both
   directions between their devices start anew from a fresh seed.
+- **B7, restored registry bootstrap.** A restored device announces its new
+  device entry with the existing genesis envelope, carried in the fixed
+  notice slots. Each operation has a fresh 56-bit identifier. Its header is
+  `id(7) || index(1) || count(1) || length(2)`, followed by at most 53
+  payload bytes in a 64-byte notice plaintext. The 4,174-byte padded
+  genesis wrapper takes at most 79 notices, two ticks. IDs are unique per
+  operation, chunk and retransmission, and a two-byte routing marker is
+  derived per contact and week. Unreceipted partial writes retry from
+  their saved operation; relay-accepted operations stop. Registry pushes
+  receive correlated acknowledgements. A registry announcement in reply
+  is required only when the receiver holds no registry for that identity.
+  Genesis notices reserve their slots before direction grants, and card
+  content waits until no genesis records are queued. Accepting a registry
+  removes departed devices' card-revision watermarks with their ratchets,
+  so a replacement device's revisions can win. The full backup also
+  carries each contact's signed registry and pins;
+  it carries no notice-chain state (B5).
 
 ## D. Alarms
 

@@ -8,6 +8,15 @@ Each spec tag maps to the Core commit it was extracted from.
 
 ## Unreleased
 
+- Full backup version 9 carries each contact's signed registry and
+  signing-key pins, allowing a restored install to open ordinary cohort
+  directions after its new registry announcement. Notice B7 defines the
+  bounded notice-carried genesis bootstrap: a 56-bit operation ID and
+  53-byte fragments, at most 79 notices in two ticks. Version-8 backups
+  remain accepted and contain no contact routing rows. Notice-chain state
+  remains excluded from every backup (vauchi/private#1375, core branch
+  `issue/1375`, review in progress).
+
 - Glance and Link carry the sender's device registry, so card updates
   reach the contacts they make (vauchi/private#1572; core!2580, not on
   Core `main` yet). In-Person Exchange B: the Bluetooth handshake of
