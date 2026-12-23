@@ -891,8 +891,9 @@ save leaves the previous session's state, and the batches are read
 again; reading again changes nothing that reading once did not, apart
 from raising again an alarm already raised.
 
-1. **Read.** Download every batch since the last saved session, in
-   order; read every notice slot (section 6); keep all slots for this
+1. **Read.** Download every non-empty batch since the last saved
+   session, in order, skipping only periods the relay reports empty for
+   both classes; read every notice slot (section 6); keep all slots for this
    session. Whenever step 3 moves R to a new epoch, R reads the
    session's notice slots again for that epoch's chain before step 2
    is done, so notices S wrote there in the same batches are not
