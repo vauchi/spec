@@ -238,9 +238,11 @@ empty, every cohort action answers `not_enabled`. No deployment sets it.
 - `cohort_batch {cohort, tier, class, at}`: once the period holding
   `at` has ended (`not_published` before), its record count, period
   and number of chunks; `expired` 120 days after it ended. An empty
-  batch also reports `next_non_empty`, the next period with a record
-  of that class, or null when there is none. A reader may skip only
-  periods empty for both classes; it downloads every non-empty batch.
+  batch also reports `next_non_empty`, the next published period with
+  a record of that class, or the current period when every remaining
+  batch is empty. It reports no hint when the current period has a
+  record. A reader may skip only when both classes provide a hint, to
+  the earlier of the two; it downloads every non-empty batch.
 - `cohort_chunk {cohort, tier, class, period, index}`: chunk `index` of
   that batch, 64,512 bytes of whole records in the order of their
   bytes, the last zero-padded (`no_such_chunk` past the end). The order
