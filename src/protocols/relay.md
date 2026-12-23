@@ -233,17 +233,21 @@ empty, every cohort action answers `not_enabled`. No deployment sets it.
   bytes, below 2 and 5). The device must be in the cohort
   (`not_in_cohort`), the record the class's size (`wrong_size`), the
   slot in range (`no_such_slot`). The same bytes again answer `again`;
-  a slot may be replaced once (`replaced`), then `slot_used`.
+  different bytes go to the next period, preserving the earlier batch;
+  occupied slots in both periods answer `slot_used`.
 - `cohort_batch {cohort, tier, class, at}`: once the period holding
   `at` has ended (`not_published` before), its record count, period
-  and number of chunks; `expired` 120 days after it ended.
+  and number of chunks; `expired` 120 days after it ended. An empty
+  batch also reports `next_non_empty`, the next period with a record
+  of that class, or null when there is none. A reader may skip only
+  periods empty for both classes; it downloads every non-empty batch.
 - `cohort_chunk {cohort, tier, class, period, index}`: chunk `index` of
   that batch, 64,512 bytes of whole records in the order of their
   bytes, the last zero-padded (`no_such_chunk` past the end). The order
   says nothing of which device wrote a record or when.
 
-Every member downloads every chunk of its cohort's batch, so the relay
-does not learn which records a device reads. It does learn which
+Every member downloads every chunk of each non-empty cohort batch, so
+the relay does not learn which records a device reads. It does learn which
 devices registered in a cohort and when each wrote; see the Notice
 Core's claims.
 
