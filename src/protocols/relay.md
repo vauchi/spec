@@ -242,7 +242,8 @@ empty, every cohort action answers `not_enabled`. No deployment sets it.
   a record of that class, or the current period when every remaining
   batch is empty. It reports no hint when the current period has a
   record. A reader may skip only when both classes provide a hint, to
-  the earlier of the two; it downloads every non-empty batch.
+  the earlier of the two; it downloads every non-empty batch. Hints
+  beyond the reader's current period are ignored.
 - `cohort_chunk {cohort, tier, class, period, index}`: chunk `index` of
   that batch, 64,512 bytes of whole records in the order of their
   bytes, the last zero-padded (`no_such_chunk` past the end). The order
