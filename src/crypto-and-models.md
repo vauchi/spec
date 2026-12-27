@@ -123,8 +123,9 @@ an external review:
    whether any timing or error oracle leaks guesses.
 2. **Relay metadata and timing correlation (S3, S4, S5)**: within-day
    fetch-set intersection separates real tokens from random padding
-   (vauchi/private#946), `generate_jitter` is uncalled on HTTP paths
-   (Relay A9), synchronous requests bypass the 900 s delayed path, and
+   (vauchi/private#946), the application relay adds no server-side
+   delivery jitter on HTTP paths (Relay A9), synchronous requests bypass
+   the 900 s delayed path, and
    one operator runs both hops through the alpha.
 3. **Recovery under an active thief and unbuilt ADR-083 (S16, S17)**:
    Tamarin recovery models enforce `restriction Once` (no concurrent

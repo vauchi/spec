@@ -60,8 +60,8 @@ OHTTP window keys.
   repeat while the padding is fresh, to tell the two apart and bound
   the fetcher's contact count (vauchi/private#946); link catch-up
   requests to the past days they revisit; recompute every past token
-  of a channel once it also obtains that channel's shared key. Server-side
-  jitter (`generate_jitter`) is configured but uncalled on HTTP paths
+  of a channel once it also obtains that channel's shared key. The
+  application relay adds no server-side delivery jitter on HTTP paths
   (Relay A9), so immediate-path fetches receive blobs without added
   relay delay; the active timing mitigation for fetches and
   acknowledgements is the outer relay's 900 s delayed path (Relay B5).

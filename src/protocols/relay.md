@@ -540,7 +540,7 @@ and a rollover record are candidates; none exists yet.
 ## Sources
 
 - `relay/src/http_api.rs`, `storage.rs`, `config.rs`, `rate_limit.rs`,
-  `padding.rs`, `jitter.rs`, `version_policy.rs`, `handler/verify.rs`,
+  `padding.rs`, `version_policy.rs`, `handler/verify.rs`,
   `handler/nonce.rs`, `maintenance.rs`, `metrics.rs`
 - `relay/src/ohttp_gateway.rs`, `ohttp_signer.rs`,
   `ohttp_window_keys.rs`, `ohttp_rollover.rs`, `ohttp_install.rs`
