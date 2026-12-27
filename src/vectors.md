@@ -130,12 +130,11 @@ Downloads:
 {{#include vectors/notice-core-vectors-v8.json}}
 ```
 
-## Moves to the next key (proposed)
+## Moves to the next key (superseded by ADR-089)
 
-Known-answer values for Social Recovery D1 and D6, a proposed format
-(ADR-083) that is not in the app. The canonical file lives in Core next
-to the protocol vectors, on vauchi/private#1392's branch until Core's
-`main` carries it; `check:vectors` does not compare it yet.
+Known-answer values for Social Recovery D1 and D6, the superseded
+ADR-083 format (replaced on 2026-12-27 by ADR-089; retained as
+historical reference until Slice 9 removes `identity/succession.rs`).
 
 - `identity-move-vectors-v1.json`: three next seeds under `alg` `0x01`
   (Ed25519), their keys and commitments (D1), two moves with their
@@ -150,4 +149,29 @@ Download:
 
 ```json
 {{#include vectors/identity-move-vectors-v1.json}}
+```
+
+## Root-Delegated Device Recovery (planned)
+
+Structural wire-contract vectors for
+[Root-Delegated Device Recovery (planned)](./protocols/root-delegated-recovery.md)
+(ADR-089, vauchi/private#1664; not built). Generated independently in
+Python and checked by Core's wire-contract tests; real FIPS 203/204
+cryptographic vectors are added in Slice 2.
+
+- `root-delegated-recovery-wire-vectors-v1.json`: domain-separated
+  identity and key-fingerprint hashes, 45-byte `SeedPayload` encodings,
+  `DeviceCertificate` (3,880 B / 3,888 B) and `DeviceKemKey` (1,222 B),
+  empty / one-device / maximum-device (`10` active, `32` retired)
+  `RegistryCertificate` (2,526 B to 3,870 B, all within one 3,984 B
+  Notice Core body) and `EmergencyRotationCertificate` (5,158 B to
+  6,502 B, within two Notice Core bodies), `RootRecoveryChallenge`
+  (2,598 B) with 6-digit SAS, `GuardianShareRelease` (1,267 B), and
+  `RegistryStateResponse` (2,570 B).
+
+Download:
+[root-delegated-recovery-wire-vectors-v1.json](vectors/root-delegated-recovery-wire-vectors-v1.json).
+
+```json
+{{#include vectors/root-delegated-recovery-wire-vectors-v1.json}}
 ```

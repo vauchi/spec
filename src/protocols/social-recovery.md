@@ -793,16 +793,22 @@ could vouch for the real owner's recovery (vauchi/private#935). It is
 the deletion path's message (Keys and Cards, C3), usable after a
 recovery only while the old key is still in the owner's hands.
 
-## D. The move to the pre-committed next key (ADR-083; proposed, not built)
+## D. The move to the pre-committed next key (ADR-083; superseded by ADR-089)
 
-> **Status: proposed, not built.** D1, D2, D6, D7, D8, D10, D11 and D12 are
-> the format revision of vauchi/private#1392 (SC-85). It goes together
+> **Status: superseded by ADR-089 (2026-12-27), not built.** The owner
+> replaced ADR-083's successor chains and ADR-088's separate linked-device
+> custody model with [Root-Delegated Device Recovery (planned)](./root-delegated-recovery.md)
+> (ADR-089, vauchi/private#1664). The text below is retained as historical
+> reference while unused ADR-083 codecs remain in Core prior to Slice 9
+> removal; no new work implements Part D.
+>
+> *Historical status note (prior to 2026-12-27):* D1, D2, D6, D7, D8, D10, D11 and D12 were
+> the format revision of vauchi/private#1392 (SC-85). It went together
 > with the custody of Keys and Cards A7, the broadcast version 4 of
 > Keys and Cards A4, the device link version 3 of Keys and Cards E6 and
 > the Hover payload version 4 of In-Person Exchange E12
-> (vauchi/private#1098, SC-77). Core implements none of it yet. A rule
-> marked *provisional* is a choice the design left open; the simplest
-> one is written here, and it is reviewed again before code.
+> (vauchi/private#1098, SC-77). Core never wired it. A rule
+> marked *provisional* was a choice the design left open.
 
 For the first release the owner decided a reduced form of ADR-083 on
 2026-12-11: a move is made from the paper sheet or from a root device

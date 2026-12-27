@@ -20,6 +20,7 @@
 - [Relay](./protocols/relay.md)
 - [Notice Core (proposed)](./protocols/notice-core.md)
 - [Social Recovery](./protocols/social-recovery.md)
+- [Root-Delegated Device Recovery (planned)](./protocols/root-delegated-recovery.md)
 
 # Reference
 

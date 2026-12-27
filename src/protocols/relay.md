@@ -200,10 +200,10 @@ of 256 bytes. The inner request is unpadded by its length prefix
 only: the relay does not check that its padded length is a bucket
 (`is_valid_bucket_size` is called only in `federation_protocol.rs`).
 
-**A9. Jitter.** `delivery_jitter_min_ms`/`max_ms` (50 to 500 ms) are
-configured and tested in `jitter.rs`, but no request path calls
-`generate_jitter`: on the HTTP transport a blob is served as soon as
-it is stored.
+**A9. Jitter.** The application relay adds no delivery jitter: on the
+HTTP transport a blob is served as soon as it is stored (unused
+server-side jitter config was removed in `relay@84b6b74`; delayed
+OHTTP requests are jittered at the outer OHTTP relay).
 
 **A10. Federation** (`federation_core.rs`, `federation_http.rs`,
 ADR-052). Above 80 % of its storage a relay offloads its oldest
@@ -476,9 +476,9 @@ JSON) reaches the client as a `502` from the outer relay.
     fresh padding and bound a fetcher's contact count
     (vauchi/private#946); links catch-up fetches to the earlier days
     they revisit; and, when cohorts are enabled (A11), sees which
-    devices registered and when each wrote. Server-side jitter
-    (`generate_jitter`, 50–500 ms) is configured but uncalled on HTTP
-    request paths (A9), so the gateway adds no delivery delay today.
+    devices registered and when each wrote. The application relay adds
+    no delivery delay today (A9; delayed OHTTP jitter runs on the outer
+    OHTTP relay).
   - *Outer relay alone*: correlates client IP request cadence,
     encapsulated size buckets, and delayed-ticket collection times.
   - *Both operators together (or the single operator in alpha)*: links
