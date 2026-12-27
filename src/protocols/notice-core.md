@@ -4,15 +4,17 @@
 
 # Notice Core (proposed)
 
-> **Status: proposed (ADR-081), not in the app.** Extracted from
-> `vauchi/core` `3af62982a`, the commit reviewed, which reached `main`
-> as `adfb1f7d8` with the same notice code. It is implemented in
-> `vauchi-core` behind the `notice-core` feature and wired to nothing: no
-> path of the app calls it. The relay's cohort actions ([Relay](relay.md) A11)
-> exist but are off unless `RELAY_COHORT_STORE` is set. The promises
-> below are reviewed claims about a proposed design, not shipped
-> properties; [Security Claims](../claims.md#notice-core-proposed)
-> states them. A human cryptographer reviews the design before release.
+> **Status: single-cohort runtime active in alpha (ADR-081); broader
+> growth-stage design proposed.** Extracted from `vauchi/core`
+> `3af62982a`, the commit reviewed, which reached `main` as `adfb1f7d8`
+> with the same notice code. The single-cohort runtime is implemented in
+> `vauchi-core` behind the `notice-core` feature, enabled by default in
+> `vauchi-app` and `vauchi-platform` (release bindings), and exercised
+> end to end through the deployed relays ([Relay](relay.md) A11).
+> Multi-cohort routing, traffic-analysis measurement, and external
+> human cryptographic review remain unfinished; the promises below keep
+> their `P`-labels rather than S-numbers until those complete
+> ([Security Claims](../claims.md#notice-core-proposed)).
 > Heal on return (R1, R6, S2, S5, D, E and sections 3, 4, 5, 7 and 8)
 > follows Core
 > `ce8581259` (core!2510, core!2527, core!2532).

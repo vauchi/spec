@@ -91,8 +91,10 @@ Download: [vauchi-protocol-vectors-v1.json](vectors/vauchi-protocol-vectors-v1.j
 ## Notice core (proposed)
 
 Known-answer values and conformance schedules for the
-[Notice Core](./protocols/notice-core.md), a proposed protocol
-(ADR-081) that is not in the app. The canonical files live in Core
+[Notice Core](./protocols/notice-core.md) (ADR-081), whose
+single-cohort runtime is active in alpha (`vauchi-app` and
+`vauchi-platform`) while multi-cohort routing and external review remain
+pre-release work. The canonical files live in Core
 next to the protocol vectors; `check:vectors` fails this book when a
 copy below differs from Core's `main`.
 

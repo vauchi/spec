@@ -159,10 +159,14 @@ user granted.
 ## Against the notice core (proposed)
 
 The [Notice Core](protocols/notice-core.md), the key delivery of
-mailbox cohorts (ADR-081), is a proposed design and not in the app. It
-is designed against two attackers; its claims are under Notice core
-(proposed) in [Security Claims](claims.md#notice-core-proposed), and
-are reviewed claims, not shipped properties.
+mailbox cohorts (ADR-081), runs as a single-cohort runtime in alpha
+(default-on in `vauchi-app` and `vauchi-platform`, exercised end to end
+through deployed relays), while multi-cohort routing, timing
+measurement, and external cryptographic review remain unfinished. It is
+designed against two attackers; its claims are under Notice core
+(proposed) in [Security Claims](claims.md#notice-core-proposed) and
+keep their `P`-labels rather than S-numbers until external review and
+multi-cohort routing complete.
 
 ### The gateway: both relays colluding, without keys
 
