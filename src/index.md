@@ -9,9 +9,11 @@ are published because reviewers prefer breaking drafts to admiring
 monuments.
 
 Vauchi is a privacy-focused contact card: people exchange cards in
-person, the cards update automatically through a relay that cannot read
-them, and there is no account. This book specifies the protocols that
-make those statements true, as the code implements them today.
+person (or remotely through a single-use link and code, visibly marked
+as a weaker second tier), the cards update automatically through a
+relay that cannot read them, and there is no account. This book
+specifies the protocols that make those statements true, as the code
+implements them today.
 
 ## What this book is
 
@@ -20,7 +22,7 @@ make those statements true, as the code implements them today.
   [vauchi/relay](https://gitlab.com/vauchi/relay) do on `main`, with
   the source file named. Where the code and the intended design
   differ, the chapter says what the code does and names the issue.
-- **Falsifiable.** The [claims](claims.md) are numbered S1 to S19.
+- **Falsifiable.** The [claims](claims.md) are numbered S1 to S20.
   Each states its attacker, the exact statement, what it would mean if
   it were false, and the test, lemma or lane that backs it. That
   chapter is the invitation: it says where to swing.

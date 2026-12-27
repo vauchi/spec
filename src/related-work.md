@@ -90,8 +90,10 @@ section B) looks similar and is not the same mechanism.
 - **Different purpose.** The result is a lasting contact with a
   ratchet, not a one-time channel.
 
-A PAKE over the spoken code is the obvious improvement here and an open
-question for this design, not a solved one.
+A PAKE over the spoken code is the obvious improvement for the
+short-code exchange (section B); Vauchi's remote link exchange
+(section A, [S9](claims.md)) already uses SPAKE2 over its six-digit
+code.
 
 ## Verified contact by invite: Delta Chat's SecureJoin
 

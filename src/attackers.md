@@ -122,7 +122,7 @@ recovering user.
   (vauchi/private#891); as the holder
   of a recovering user's old device, hold every old shared key.
 - **Cannot**: open the data once the storage master key is destroyed
-  (S12, partial on the phones); open a backup without its password
+  (S12); open a backup without its password
   (S13); use the old device to make a contact accept a false recovery
   (S16, planned: a contact moves only to the key its commitment names,
   which no copy of the old seed holds; today no contact accepts a

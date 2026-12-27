@@ -162,7 +162,7 @@ Extracted on 2026-10-28 from the security-claims page of vauchi.app/docs, itself
 - **Statement**: Restoring from guardians needs the threshold of guardians' shares; a member of the same recovery group can stand in for an absent guardian; each side rekeys only with the real counterpart.
 - **If false**: A single guardian, or an impostor, recovers someone else's identity.
 - **Status**: partial
-- **Backed by**: Tamarin `social_recovery.spthy`, lemmas `backup_needs_both_guardians` and `a_group_mate_can_stand_in` for the first two sentences, with the Shamir split, sealing, response and restore as Core API under test (Social Recovery A). Partial: the guardian backup ships (sent on designation, refreshed, handed back); under the guardian half of Social Recovery D (ADR-083, proposed, later than the first release) the shares also rebuild the pre-committed next key and a recovery ends in a move, not in the same identity. In the first release a move comes from the paper sheet or a root device the owner still holds, not from guardians (S16). The third sentence concerns the rekey (Social Recovery C1, C2), backed by `john_rekeys_only_with_the_real_alice` and `alice_rekeys_only_with_the_real_john` for a single recovery; Core's rekey accepts nothing until the commitment check of D7 exists (vauchi/private#1392). A contact restored and waiting takes the key of an in-person exchange (Social Recovery C5); through the multi-stage modes only once the peer's identity signature verified and the peer said it saved (In-Person Exchange E8, S18).
+- **Backed by**: Tamarin `social_recovery.spthy`, lemmas `backup_needs_both_guardians` and `a_group_mate_can_stand_in` for the first two sentences, with the Shamir split, sealing, response and restore as Core API under test (Social Recovery A). Partial: the Shamir split, sealing, response and restore APIs are implemented and tested in Core, while guardian backup delivery is disabled in alpha (`guardian_backups_are_delivered()` returns `false` in `guardian_backup.rs`; no recovery through contacts in alpha). Under the guardian half of Social Recovery D (ADR-083, proposed, later than the first release) the shares also rebuild the pre-committed next key and a recovery ends in a move, not in the same identity. In the first release a move comes from the paper sheet or a root device the owner still holds, not from guardians (S16). The third sentence concerns the rekey (Social Recovery C1, C2), backed by `john_rekeys_only_with_the_real_alice` and `alice_rekeys_only_with_the_real_john` for a single recovery; Core's rekey accepts nothing until the commitment check of D7 exists (vauchi/private#1392). A contact restored and waiting takes the key of an in-person exchange (Social Recovery C5); through the multi-stage modes only once the peer's identity signature verified and the peer said it saved (In-Person Exchange E8, S18).
 - **Section**: [social-recovery](protocols/social-recovery.md)
 
 ## S18. A multi-stage exchange saves only the identity that signed it, after the peer accepted
@@ -206,13 +206,13 @@ tell who writes to whom in a cohort; it can tie each device to its
 address and its open minutes, rank people who are online together, and
 nothing yet stops it holding back records to learn more.
 
-These are reviewed claims about a proposed design, the
-[Notice Core](protocols/notice-core.md) of mailbox cohorts (ADR-081),
-not shipped properties: the design is implemented in Core behind the
-`notice-core` feature and wired to nothing, so no user has them today.
-They keep the labels of that chapter (P2, P3, P5, P6) and take no
-S-number until they ship. Each holds only within the windows and
-conditions it states. The attackers are those of the chapter's section
+These are reviewed claims about the [Notice Core](protocols/notice-core.md)
+of mailbox cohorts (ADR-081): the single-cohort runtime is implemented in
+Core behind the `notice-core` feature, enabled by default in `vauchi-app`
+and `vauchi-platform` (release bindings), and exercised end to end against
+the deployed relays. They keep the labels of that chapter (P2, P3, P5, P6)
+and take no S-number until external review and multi-cohort routing
+complete. Each holds only within the windows and conditions it states. The attackers are those of the chapter's section
 B, also listed in [Attackers](attackers.md): G, the gateway without
 keys, and T, a copy of a device's state taken once. The design these
 claims describe is Core `3af62982a`, which passed the project's review
@@ -382,7 +382,7 @@ without cohorts, and outside the notice core.
 
 Limits known today, so that a reviewer does not spend a week proving them:
 
-- The relay sees metadata: which mailbox tokens receive how much, and when. Sealed sender and padding reduce it; they do not remove it. Mailbox cohorts, in which every member downloads its cohort's whole batch and every device writes a fixed number of same-sized records on a fixed schedule, are proposed and not in the app (ADR-081; their key delivery is the [Notice Core](protocols/notice-core.md), whose claims are above); they would hide who writes to whom within a cohort, not cohort membership or when a device is online.
+- The relay sees metadata: which mailbox tokens receive how much, and when. Sealed sender and padding reduce it; they do not remove it. Single-cohort mailbox cohorts (ADR-081; key delivery in [Notice Core](protocols/notice-core.md), whose claims are above) are wired into `vauchi-app` and `vauchi-platform` by default, while external cryptographic review and multi-cohort routing remain pre-release work; they hide who writes to whom within a cohort, not cohort membership or when a device is online.
 - The relay can correlate one fetcher's per-day requests by their timing on the immediate path; the delayed path spreads it. Until core!2060 (merged 2026-10-28) the requests also overlapped in yesterday's tokens across days, which made the fetcher a stable pseudonym (S4).
 - Three relay routes are addressed by an identity key or its hash: guardian sets, recovery proofs and purge. A recovery is visible metadata to the relay by design.
 - Token unlinkability is not forward secure: a mailbox token is a deterministic function of the channel's shared key, the recipient's key and the day, so whoever later obtains a contact's shared key can recompute every past token of that channel and link them in a retained log (S4).
