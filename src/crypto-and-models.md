@@ -21,7 +21,7 @@ Versions below are read from `core/Cargo.lock` and `relay/Cargo.lock`.
 | **XChaCha20-Poly1305** | `chacha20poly1305` `0.10.1` (Core), `0.11.0` (relay) | Card updates, CEK-wrapped payloads, backups, recovery proofs, sealed boxes, storage at rest | IND-CCA2 / INT-CTXT with 192-bit random nonces. Notice Core also uses `chacha20` (`0.9.1`/`0.10.2`) directly for the 96-byte notice seal (ADR-019 amendment). |
 | **SHA-256, HMAC-SHA256, HKDF-SHA256** | `sha2` `0.10.9`/`0.11.3`, `hmac` `0.12.1`/`0.13.0`, `hkdf` `0.12.4`/`0.13.0` | Key derivation, mailbox tokens, commitments, fingerprints, storage HMACs | Collision resistance / PRF. **Known hygiene limit**: Core's `hmac`/`hkdf` `0.12` crates do not zeroize internal state on drop (noted in Notice Core P2). |
 | **Argon2id** | `argon2` `0.5.3` | Password backups (S13), recovery passphrase (Social Recovery A9), duress PIN hash, proposed next-seed lock (D2) | Memory-hard password KDF; strength gate enforced on backups and recovery passphrases (vauchi/private#891). Six-digit duress PIN remains brute-forceable offline if storage + SMK are imaged. |
-| **Symmetric SPAKE2 (`Ed25519Group`)** | `spake2` `0.5.0-pre.0` from `vauchi/utils/spake2` tag `v0.5.0-pre.0+vauchi.1` | Link exchange out-of-band six-digit code confirmation (Link Exchange A3, S9) | **Unaudited** (neither upstream nor fork). Fork adds `ZeroizeOnDrop` (compile-time asserted in `link_pake.rs`). Symmetric PAKE: both sides hold the same password; `LinkPake` binds role identities and rejects reflected messages. |
+| **Balanced CPace (Ristretto255 + SHA-512)** | `pake-cpace` `0.1.0` from `1Password/cpace` rev `7e2e42c7` | Link exchange out-of-band six-digit code confirmation (Link Exchange A3, S9) | **Cure53-audited** (no significant findings; `#![no_std]`, `#![forbid(unsafe_code)]`; core!2653). Balanced PAKE over prime-order Ristretto255; `LinkPake` binds initiator/responder roles, rejects reflected messages, and zeroizes `isk` and `K_pake`. Known residual: `CPace` holds its 300 s ephemeral scalar without `ZeroizeOnDrop`. |
 | **Oblivious HTTP (RFC 9458) / HPKE** | `ohttp` `0.8.0`, `hpke` `0.14.1` | Encapsulating client requests through the outer relay to the gateway (Relay B1, S3) | IND-CCA2 encapsulation to 24-hour window keys certified by an offline Ed25519 anchor. |
 | **TLS 1.3 (hybrid PQ)** | `rustls` `0.23.46`, `aws-lc-rs` `1.18.1` (Core) / `1.18.0` (relay) | Client-to-outer-relay and relay-federation transport; `prefer-post-quantum` sends `X25519MLKEM768` first | `aws-lc-rs` is used for TLS only, never for application crypto. Optional SPKI pinning on the outer relay (Relay B6). |
 | **Shamir's Secret Sharing over GF(256)** | Custom (`vauchi-core/src/crypto/shamir.rs`, AES polynomial `0x11b`) | Splitting guardian backup key `B` across 3–9 guardians / groups (Social Recovery A1–A2, S17) and 2-of-3 emergency seeds (ADR-089, planned) | Information-theoretic secrecy below threshold `t`. Verified by exhaustive `gf_mul`/`gf_inv` unit tests and Kani harnesses (with field mul stubbed). |
@@ -52,7 +52,7 @@ the table below states what breaks and what survives.
 
 | Failed primitive | Behaviour (fail closed vs. degrade) | What breaks | What survives |
 |---|---|---|---|
-| **SPAKE2 (`spake2`)** | **Degrades** (does not fail closed) | Link-exchange code protection (S9): an attacker with the link can test the six-digit code offline or win the exchange before the intended recipient. | Card confidentiality against a passive relay (`ss = X25519(sk_r, pk_i)` remains in HKDF), peer card authenticity (Ed25519 signature), and `Remote` trust labelling. |
+| **CPace (`1Password/cpace`)** | **Degrades** (does not fail closed) | Link-exchange code protection (S9): an attacker with the link can test the six-digit code offline or win the exchange before the intended recipient. | Card confidentiality against a passive relay (`ss = X25519(sk_r, pk_i)` remains in HKDF), peer card authenticity (Ed25519 signature), and `Remote` trust labelling. |
 | **X25519** | **Breaks confidentiality** | Contact card confidentiality (S1, S6, S11), Double Ratchet forward secrecy, sealed boxes (A3), and link-exchange escrow secrecy. | Ed25519 authenticity (S2, S7, S18, S19) and TLS transport confidentiality against harvest-now-decrypt-later (hybrid `X25519MLKEM768`). |
 | **Ed25519** | **Breaks authenticity** | Identity binding, update authenticity (S2), reciprocity (S7), multi-stage binding (S18, S19), OHTTP key trust (Relay B4), and recovery/move authorization (S16). | Confidentiality of already-established symmetric ratchets against a passive observer. |
 | **XChaCha20-Poly1305** | **Breaks confidentiality & AEAD integrity** | Ciphertext secrecy and AEAD integrity at rest and in transit (S1, S12, S13). | Ed25519 signatures on card deltas, registries, and recovery vouchers/moves. |
@@ -80,7 +80,7 @@ proof.
 | `qr_exchange.spthy` | S6 | Symbolic QR transcript + symmetric 1-DH derivation. | Side-channel leaks, visual shoulder-surfing of cards after exchange. |
 | `reciprocity.spthy` | S7 | Relay-sync confirmation tier with identity signature. | Glance tier (session-key MAC only) and escrow tier (raw DH token), where S7's second sentence does not hold. |
 | `ble_advertisement.spthy`, `ble_handshake.spthy` | S8 | `ble_advertisement` assumes an honest `Advertise(D, x)`; `ble_handshake` runs in nightly `test:formal-extended`. | Displayer pinning the scanner (explicitly falsified by CI, vauchi/private#941); photographed Glance prefix replay; radio-only modes (Bump, Shake, Magic). |
-| `link_exchange.spthy` | S9 | `One_guess_per_link`; treats SPAKE2 as an ideal primitive with no offline dictionary test. | Cryptographic security of the unaudited `spake2` crate; link and code sent over the same channel; timing correlation of the three relay requests. |
+| `link_exchange.spthy` | S9 | `One_guess_per_link`; treats CPace as an ideal primitive with no offline dictionary test. | Cryptographic security of `1Password/cpace` (audited separately by Cure53); link and code sent over the same channel; timing correlation of the three relay requests. |
 | `duress_cover.spthy` | S14 | Diff-equivalence on the wire against a coercer watching network and relay. | Message lengths, timing, linked-device cover behaviour, storage imaging with SMK, and ratchet key extraction (`-DCOERCER_HOLDS_RATCHET` falsifies). |
 | `device_link.spthy`, `device_link_v2.spthy` | S15 | `Codes_match`; `photographed_qr_alone_keeps_the_seed` holds only under `-DHONEST_RELAY`. | Compromised relay reading a leaked QR (explicitly proved as an attack lemma `qr_leak_exposes_seed`); planned seedless v3 linking (S20). |
 | `social_recovery.spthy`, `recovery_acceptance.spthy` | S16 (rekey design), S17 | **`restriction Once` — models a single recovery attempt only**; fewer than two corrupted helpers; rekey half models Section C's design, not shipped C3 (which drops all offers). | **Concurrent or competing recovery attempts for one old identity** (covered separately only in unbuilt Quint `guardian_voting.qnt` / `guardian_history.qnt`); relay slot exhaustion (4-owner cap); A6 unauthenticated response flooding; proposed ADR-083 commitment moves (`identity_move.spthy` not yet built). |
@@ -120,11 +120,13 @@ negative controls):
 these five areas are the least settled and the highest-value targets for
 an external review:
 
-1. **Link-exchange PAKE (`spake2` fork, S9)**: the only unaudited
-   cryptographic crate in Core, running symmetric SPAKE2 over a six-digit
-   code with a custom zeroize fork (`vauchi/utils/spake2`). Check group
-   validation, cofactor/small-order handling, reflection prevention, and
-   whether any timing or error oracle leaks guesses.
+1. **Link-exchange PAKE integration (`1Password/cpace`, S9)**: Core
+   replaced unaudited `spake2` with Cure53-audited `1Password/cpace`
+   (core!2653), using `UnverifiedNegotiation.isk` directly in the escrow
+   HKDF (without emitting an explicit confirmation tag) and accepting an
+   unzeroized 300 s ephemeral scalar inside `CPace`. Check role binding,
+   reflection prevention, and whether any timing or error oracle leaks
+   code guesses.
 2. **Relay metadata and timing correlation (S3, S4, S5)**: within-day
    fetch-set intersection separates real tokens from random padding
    (vauchi/private#946), the application relay adds no server-side

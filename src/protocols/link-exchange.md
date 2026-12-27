@@ -77,7 +77,7 @@ Initiator                        Relay                         Responder
 ```
 
 `n` is the link's nonce, `pk_i` and `pk_r` the two sides' ephemeral
-X25519 public keys, `msg_i` and `msg_r` their SPAKE2 messages (A3), `G`,
+X25519 public keys, `msg_i` and `msg_r` their CPace messages (A3), `G`,
 `S_i`, `S_r` and `K_card` the escrow values derived below, and
 `payload_*` the signed card payloads (A9). With a wrong code the two
 sides derive different `G`, `S_*` and `K_card`, so steps 9 to 13 never
@@ -127,16 +127,20 @@ They depend on the nonce only, so their hashes do not link the
 handshake gate to the escrow gate below, which depends on the shared
 secret. Timing does link them (see Security considerations).
 
-**A3. Presence deposit.** Each side runs symmetric SPAKE2 over
-`Ed25519Group` (`LinkPake::start`, crate `spake2` 0.5.0-pre.0 from the fork in
-`vauchi/utils/spake2`, which wipes its secrets) with
+**A3. Presence deposit.** Each side runs balanced CPace over
+Ristretto255 with SHA-512 (`LinkPake::start_initiator` /
+`LinkPake::start_responder`, crate `pake-cpace` `0.1.0` from
+`1Password/cpace` at Cure53-audited commit `7e2e42c7`) with
 
 ```text
-password = the six ASCII digits of the code
-identity = "vauchi-link-pake-v1" || n || pk_i
+session_id   = n[..16]
+password     = the six ASCII digits of the code
+id_a         = "vauchi-link-pake-cpace-v1-init"
+id_b         = "vauchi-link-pake-cpace-v1-resp"
+extra_context = [n, pk_i]
 ```
 
-The message `msg` is 33 bytes. The initiator MUST deposit
+The message `msg` is 32 bytes (`BIG_Y_BYTES`). The initiator MUST deposit
 `pk_i || msg_i` in
 `(handshake_gate, presence_slot)` with the default TTL of 604 800 s
 (7 days). It does so on the first `advance` of the exchange, after the
@@ -152,8 +156,11 @@ MUST refuse a code that is not six digits (`LinkCode::parse`, which also
 takes `123 456` and `123-456`), so that opening a link and stopping uses
 nothing up. It then MUST generate a fresh ephemeral X25519 key pair,
 compute `ss = X25519(sk_r, pk_i)`, MUST reject a non-contributory result
-(`was_contributory()` false, a small-order `pk_i`), and starts its SPAKE2
-run. With `K_pake` the 32-byte SPAKE2 key and `ikm = ss || K_pake`, both
+(`was_contributory()` false, a small-order `pk_i`), and starts its CPace
+run (`LinkPake::start_responder`). Finishing CPace yields a 64-byte
+intermediate session key `isk`, immediately wrapped in `Zeroizing` and
+condensed via `K_pake = HKDF-SHA256(salt = none, ikm = isk,
+"vauchi-link-pake-cpace-v1")`. With `ikm = ss || K_pake`, both
 sides derive, with HKDF-SHA256 and no salt:
 
 ```text
@@ -172,9 +179,9 @@ generated its key, and MUST sign its payload for it (A9).
 **A5. Responder deposits.** The responder MUST deposit `pk_r || msg_r` in
 `(handshake_gate, epk_slot)` with the 7-day TTL, then retrieve the sender's
 deposit with `GET(handshake_gate, epk_slot)`, since it cannot derive the
-escrow values before it holds `msg_i`. A deposit of any length but 65
+escrow values before it holds `msg_i`. A deposit of any length but 64
 bytes, or naming another key than the link's `pk_i`, MUST end the exchange
-(`HandshakeFailed`). So MUST a SPAKE2 message that is invalid. Only then
+(`HandshakeFailed`). So MUST a CPace message that is invalid. Only then
 does it derive the escrow values and deposit its encrypted card
 `Enc(K_card, payload_r)` in `(G, S_r)`, also with the 7-day TTL. `Enc` is
 XChaCha20-Poly1305 in Core's tagged format (`0x02 || nonce || ciphertext
@@ -208,11 +215,10 @@ blob. Expired gates are swept every 60 s.
 **A7. Initiator key agreement** (`LinkInitiatorSession`). When the
 handshake gate reports two slots, the initiator retrieves the responder's
 deposit from its presence slot. It takes one deposit per session, and MUST
-check it is 65 bytes, compute `ss = X25519(sk_i, pk_r)`, reject a
-non-contributory result, finish its SPAKE2 run on `msg_r`, refusing an
+check it is 64 bytes, compute `ss = X25519(sk_i, pk_r)`, reject a
+non-contributory result, finish its CPace run on `msg_r`, refusing an
 invalid message and its own message reflected back
-(`LinkPakeError::ReflectedMessage`, since symmetric SPAKE2 would otherwise
-complete against itself), derive the escrow values as in A4 with the
+(`LinkPakeError::ReflectedMessage`), derive the escrow values as in A4 with the
 initiator role, and only then sign its own card payload for
 `(n, pk_i, pk_r)`: the binding contains `pk_r`, so the payload cannot be
 signed when the link is created. It encrypts the payload with `K_card` and
@@ -342,7 +348,7 @@ keys and binding derived) → `AwaitingCard` → (card signed for the binding,
 `deposit_card`) → `Retrieving` → (`RelayEscrowBlobReceived`, decrypted) →
 `Finalized{card_bytes}`. Any state → `Failed(reason)` with `PollingTimedOut`,
 `HandshakeFailed` (bad length, non-contributory key, or an invalid or
-reflected SPAKE2 message), `DecryptError`, `DepositRejected` (any
+reflected CPace message), `DecryptError`, `DepositRejected` (any
 `RelayEscrowFailed`, whatever its gate) or `Cancelled`; `AwaitingCard` →
 `Failed(OwnCard)` (A12). Terminal states
 ignore every further event.
@@ -399,33 +405,34 @@ result is the contact created in A10.
 - **Who becomes a contact.** Only someone holding both the link and the
   code, or who guesses the code. Whoever holds only the link gets one
   guess per link, one in a million, and cannot test guesses offline: the
-  SPAKE2 messages offer no test, and a wrong guess only leaves the two
+  CPace messages offer no test, and a wrong guess only leaves the two
   sides in different gates. `link_exchange.spthy` states this as
   `contact_only_after_approval`, *verified* on this design with the winning
   guess excepted as `GuessWon`, and *falsified* on each variant CI keeps to
   show the lemma can fail: `-DFIRST_OPENER` (no code), `-DPIN_CONFIRMED` (a
   hash of a code in the deposit, testable offline) and `-DCODE_IN_LINK`.
-  The model assumes SPAKE2's messages offer no offline test; it does not
+  The model assumes CPace's messages offer no offline test; it does not
   prove it. This is claim [S9](../claims.md).
-- **SPAKE2 variant, audit status, and failure mode.** Core runs
-  symmetric SPAKE2 over `Ed25519Group` via `spake2` `0.5.0-pre.0` from
-  the `vauchi/utils/spake2` fork (tag `v0.5.0-pre.0+vauchi.1`), which
-  adds `ZeroizeOnDrop` on `Spake2` and `Password` (enforced at compile
-  time in `link_pake.rs` so the non-zeroizing crates.io release cannot
-  substitute). Because SPAKE2 is a symmetric PAKE, both parties hold the
-  same six-digit code and either could replay the other's message;
-  `LinkPake` domain-separates the two sides under
-  `"vauchi-link-pake-v1"` and rejects reflected messages
-  (`LinkPakeError::ReflectedMessage`). Neither upstream `spake2` nor the
-  fork has been independently audited. If SPAKE2 were broken (for
-  example, allowing offline dictionary attacks against the six-digit
-  code), the exchange degrades rather than failing completely: it falls
-  back to first-opener-wins (an interceptor with the link becomes the
-  contact), while card confidentiality against a passive relay still
-  holds because `ss = X25519(sk_r, pk_i)` stays in the HKDF input, card
-  authenticity stays bound to the peer's Ed25519 signature, and the
-  contact stays marked `Remote` until out-of-band fingerprint
-  verification. See
+- **CPace variant, audit status, and failure mode.** Core runs
+  balanced CPace over Ristretto255 with SHA-512 via `pake-cpace` `0.1.0`
+  from `1Password/cpace` pinned to Cure53-audited commit `7e2e42c7`
+  (`#![no_std]`, `#![forbid(unsafe_code)]`; audited by Cure53 with no
+  significant findings; ADR-002 amendment 2026-12-27, core!2653).
+  `LinkPake` separates initiator and responder roles
+  (`LinkPake::start_initiator`, `LinkPake::start_responder`), rejects
+  reflected messages (`LinkPakeError::ReflectedMessage`), uses the
+  derived `isk` directly in the escrow HKDF without emitting an explicit
+  confirmation tag (preserving zero offline testability), and wraps
+  `isk` and `K_pake` in `Zeroizing`. Known residual: `1Password/cpace`'s
+  `CPace` struct holds its single-use 300 s ephemeral scalar without
+  `ZeroizeOnDrop`. If CPace were broken (for example, allowing offline
+  dictionary attacks against the six-digit code), the exchange degrades
+  rather than failing completely: it falls back to first-opener-wins
+  (an interceptor with the link becomes the contact), while card
+  confidentiality against a passive relay still holds because
+  `ss = X25519(sk_r, pk_i)` stays in the HKDF input, card authenticity
+  stays bound to the peer's Ed25519 signature, and the contact stays
+  marked `Remote` until out-of-band fingerprint verification. See
   [Cryptographic Assumptions and Model Scope](../crypto-and-models.md).
 - **What the code does not do.** It proves possession of the code, not who
   a person is, so the contact stays `Remote` until a fingerprint comparison
@@ -435,11 +442,11 @@ result is the contact created in A10.
   person then sees `link_already_used` and has to ask for a new link. That
   is denial of service, not a stranger becoming a contact.
 - **What a malicious relay can do.** It sees `msg_i` and `msg_r` and can
-  substitute either, but each side finishes one SPAKE2 run per session, so
+  substitute either, but each side finishes one CPace run per session, so
   it gets one guess against each side per link.
 - **What the relay sees.** Gate and slot hashes, blob sizes, timing,
   two deposits per gate, both ephemeral public keys `pk_i` and `pk_r`
-  and both SPAKE2 messages (the handshake blobs). The hashes do not link
+  and both CPace messages (the handshake blobs). The hashes do not link
   the handshake gate to the escrow gate, since one depends on the nonce
   and the other on the shared secret and the code, but timing does: the
   responder's `epk` deposit, GET of the sender's deposit and card deposit
@@ -479,7 +486,7 @@ to end: the link of A1 from a fixed nonce and ephemeral key, the
 three slots of A2, the escrow gate, slots and card key of A4 under
 both roles from a fixed `K_pake`, the signed payload of A9 byte for
 byte, with its registry and device proof, and the shared key of A10
-from both sides. SPAKE2 itself is not
+from both sides. CPace itself is not
 vectored: its scalar comes from the CSPRNG, so tests run the two real sides
 against each other instead.
 

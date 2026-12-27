@@ -72,7 +72,7 @@ key. Briar's app and protocol were reviewed by Cure53 in March 2017.
 
 Magic Wormhole lets two people who share a short spoken code, such as
 `7-crossover-clockwork`, set up an encrypted channel through a mailbox
-server. The code is the input to SPAKE2, a password-authenticated key
+server. The code is the input to CPace, a password-authenticated key
 exchange: the server, or anyone else, gets one online guess per code
 and learns nothing it can test offline. The channel ends with the
 transfer.
@@ -92,7 +92,7 @@ section B) looks similar and is not the same mechanism.
 
 A PAKE over the spoken code is the obvious improvement for the
 short-code exchange (section B); Vauchi's remote link exchange
-(section A, [S9](claims.md)) already uses SPAKE2 over its six-digit
+(section A, [S9](claims.md)) already uses CPace over its six-digit
 code.
 
 ## Verified contact by invite: Delta Chat's SecureJoin

@@ -34,10 +34,10 @@ implements them today.
   parser's bounds proved against it; CI fails when a copy here differs
   from Core's or an example stops validating.
 - **Honest about absences.** Every cryptographic primitive, its locked
-  crate version, what happens if it breaks (including the unaudited
-  `spake2` fork and the frozen `x3dh` compatibility labels), and the
-  bounded scenario and exclusions of every Tamarin, Quint and Kani model
-  are collected in
+  crate version, what happens if it breaks (including the frozen `x3dh`
+  compatibility labels and non-zeroizing `hmac`/`hkdf` 0.12 internals),
+  and the bounded scenario and exclusions of every Tamarin, Quint and
+  Kani model are collected in
   [Cryptographic Assumptions and Model Scope](crypto-and-models.md).
 
 ## How to read it
