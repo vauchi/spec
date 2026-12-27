@@ -1256,6 +1256,21 @@ that can write own-device items can set any contact's key.
     shows it.
 - Nothing backs this section yet: S16 is planned.
 
+## Active adversary holding the old device
+
+A thief holding the owner's old device holds the old identity key and
+every old contact shared key. The table below states, as falsifiable
+properties, what that adversary can and cannot do against both the
+shipped protocol (A–C) and the proposed pre-committed move (D). See
+[Cryptographic Assumptions and Model Scope](../crypto-and-models.md)
+for the `restriction Once` bound on the Tamarin models.
+
+| Question | Shipped protocol (A–C) | Proposed move to next key (D, ADR-083) |
+|---|---|---|
+| **Can the thief block a legitimate recovery indefinitely?** | **Partially (delay and relay DoS, not permanent in-person block).** The thief can compute and drain old-key mailboxes (C2, since fetch discloses blob ids and ack deletes them), delaying remote rekey offers; can occupy all four owner slots under `SHA-256(old_pk)` on the relay's recovery-proof store for 9 days per slot (B3); can inject up to 18 unauthenticated share responses to displace honest shares in A6's bounded set; and can send signed identity revocations to turn contacts into tombstones (C6). The thief cannot block in-person guardian share hand-back (A11) or in-person contact re-exchange. | **Cannot block** a pinned contact from following a valid move in person (D7). **Can** send an identity revocation *before* the move reaches a contact, so that contact tombstones the old entry and saves the moved identity as a new contact instead of moving (D8). **Can** block a contact from following if the thief previously pinned a copied commitment matching the same revealed key (D7, phase two, step 2). |
+| **Can the thief race a competing recovery?** | **Cannot forge** guardian shares (holds no Shamir shares, A) or helper vouchers (B2 requires each helper's Ed25519 signature and B3 rejects self-vouching by `old_pk`). Guardian tokens signed by `old_pk` authorize nothing (B2, C3), and `take_rekey_offer` drops all offers today (C3). | **Cannot forge** a move without `next_sk`, which is kept out of backups, links, sync, and the duress mask (D2, D6, D7). **Can** pin its own commitment at a *new* or unpinned contact (D8). If the thief holds a retired intermediate key, it **can** race a contact two or more moves behind and capture it until the person removes the contact and re-exchanges in person (D7, two successors). |
+| **Can the thief harvest vouchers from helpers under a false claim?** | **Only by deceiving helpers in person.** A helper vouches only for an existing contact (B2) and signs `(old_pk, new_pk, helper_pk, timestamp)`; photographing the owner's legitimate claim yields vouchers bound only to the owner's `new_pk`, never the thief's key. | **Not applicable:** D retires vouchers; a vouch authorizes nothing. |
+
 ## State machine
 
 Owner: `designated` (tokens on the relay) → `lost` → `claim shown` →

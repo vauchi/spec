@@ -69,6 +69,40 @@ previous-release interop lane (`previous_release_interop`) runs. Before
 the first store release no older client is supported, and the lane runs
 the current client on both sides (vauchi/private#1111).
 
+### Unrecognized versions and forward compatibility
+
+When a client or relay receives a message, payload, or object whose
+version or algorithm tag it does not recognise, it MUST follow these
+rules rather than attempting best-effort parsing:
+
+- **Binary version bytes and algorithm tags** (ratchet inner payloads in
+  Card Update and Sync B5, sealed boxes in Social Recovery A3, recovery
+  vouchers and proofs in Social Recovery B2–B3, backup envelopes in Keys
+  and Cards D, link-exchange payloads in Link Exchange A9, and identity
+  commitments and moves in Social Recovery D1 and D6): a receiver MUST
+  fail closed — reject the input before mutating persistent state, and
+  MUST NOT fall back to a default version or algorithm.
+- **Relay OHTTP inner envelope (`version`)**: the gateway MUST require
+  `version == 2` and return an error for any other value (Relay B1). A
+  client whose `compat_version` is below the relay's minimum after the
+  grace period receives `426` on plain routes or an encapsulated
+  `upgrade_required` error over OHTTP (Relay A1) and MUST treat that as
+  a hard stop for that action rather than downgrading transport or
+  bypassing OHTTP.
+- **JSON wire objects (`/v2` relay bodies and signed card payloads)**:
+  unknown `action` names, missing required fields, or values outside
+  the published schema bounds MUST be rejected. Additive optional fields
+  in a response MAY be ignored by older readers only where the protocol
+  chapter marks them additive (for example, `undeliverable` on fetch
+  responses in Relay A3, or a legacy `recipient_id` field read past on
+  purge in Relay A7); a receiver MUST NOT accept an unknown version tag
+  inside a JSON object by ignoring it.
+- **No silent downgrade**: cross-version interoperability across the
+  supported N / N−1 minor release window is explicit (a parser for the
+  previous version or a documented migration verified by
+  `previous_release_interop`), never implicit acceptance of unknown
+  formats.
+
 ## Machine-readable artefacts
 
 A machine-readable file (vectors, transcripts, schemas) is added only

@@ -467,6 +467,40 @@ JSON) reaches the client as a `502` from the outer relay.
 - **What the outer relay learns.** The client's address, the times
   and sizes of its encapsulated requests, and which tickets it
   collects. It cannot open requests or answers.
+- **Timing correlation and mitigations.** Concrete correlations remain
+  possible depending on the observer:
+  - *Application relay alone*: correlates the three-request burst of a
+    link exchange (Link Exchange, security considerations); correlates
+    same-day fetch cycles on the immediate path and intersects their
+    token sets within a day to separate repeating real tokens from
+    fresh padding and bound a fetcher's contact count
+    (vauchi/private#946); links catch-up fetches to the earlier days
+    they revisit; and, when cohorts are enabled (A11), sees which
+    devices registered and when each wrote. Server-side jitter
+    (`generate_jitter`, 50–500 ms) is configured but uncalled on HTTP
+    request paths (A9), so the gateway adds no delivery delay today.
+  - *Outer relay alone*: correlates client IP request cadence,
+    encapsulated size buckets, and delayed-ticket collection times.
+  - *Both operators together (or the single operator in alpha)*: links
+    client IP addresses to inner actions immediately on synchronous
+    requests (send, exchange, purge, recovery, guardian) and within
+    the 900 s window on delayed fetches and acknowledgements. The
+    outer relay's 900 s delayed path (B5) is the only active timing
+    mitigation on shipped fetches today.
+- **Compelled or coerced relay operator(s).** A snapshot seizure of
+  the application relay yields its SQLite store (opaque padded blobs,
+  daily mailbox tokens, arrival timestamps, active recovery proofs
+  with `new_pk` in the clear and body sealed to `old_pk`, sealed
+  guardian sets under `SHA-256(owner_pk || "guardians")`), the `VOW1`
+  file holding at most three 24-hour OHTTP window keys, and the 90-day
+  intermediate signing key (never the offline anchor). A snapshot
+  seizure of the outer relay yields no disk state and only in-memory
+  per-IP rate-limit buckets plus in-flight delayed tickets (at most
+  900 s). Under ongoing silent compulsion, even both operators together
+  cannot decrypt card plaintext (S1), forge or replay updates (S2), or
+  open past contact-channel ciphertexts (S11); see
+  [Attackers](../attackers.md#compelled-or-coerced-relay-operators) for
+  the full breakdown.
 - **What anyone can do.** Send to any token, which is why mailboxes
   have quotas and per-token rate limits
   (`a_flooded_mailbox_is_limited_while_another_is_still_served`);

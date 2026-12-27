@@ -406,10 +406,27 @@ result is the contact created in A10.
   show the lemma can fail: `-DFIRST_OPENER` (no code), `-DPIN_CONFIRMED` (a
   hash of a code in the deposit, testable offline) and `-DCODE_IN_LINK`.
   The model assumes SPAKE2's messages offer no offline test; it does not
-  prove it. This is claim [S9](../claims.md). `spake2` has never been
-  independently audited, and if it were broken the exchange would fall
-  back to whoever opens the link first, with the card still sealed from
-  the relay, since `ss` stays in the key input.
+  prove it. This is claim [S9](../claims.md).
+- **SPAKE2 variant, audit status, and failure mode.** Core runs
+  symmetric SPAKE2 over `Ed25519Group` via `spake2` `0.5.0-pre.0` from
+  the `vauchi/utils/spake2` fork (tag `v0.5.0-pre.0+vauchi.1`), which
+  adds `ZeroizeOnDrop` on `Spake2` and `Password` (enforced at compile
+  time in `link_pake.rs` so the non-zeroizing crates.io release cannot
+  substitute). Because SPAKE2 is a symmetric PAKE, both parties hold the
+  same six-digit code and either could replay the other's message;
+  `LinkPake` domain-separates the two sides under
+  `"vauchi-link-pake-v1"` and rejects reflected messages
+  (`LinkPakeError::ReflectedMessage`). Neither upstream `spake2` nor the
+  fork has been independently audited. If SPAKE2 were broken (for
+  example, allowing offline dictionary attacks against the six-digit
+  code), the exchange degrades rather than failing completely: it falls
+  back to first-opener-wins (an interceptor with the link becomes the
+  contact), while card confidentiality against a passive relay still
+  holds because `ss = X25519(sk_r, pk_i)` stays in the HKDF input, card
+  authenticity stays bound to the peer's Ed25519 signature, and the
+  contact stays marked `Remote` until out-of-band fingerprint
+  verification. See
+  [Cryptographic Assumptions and Model Scope](../crypto-and-models.md).
 - **What the code does not do.** It proves possession of the code, not who
   a person is, so the contact stays `Remote` until a fingerprint comparison
   (Keys and Cards G3). If the link and code travel together, or over one
@@ -535,6 +552,18 @@ response before the client runs any of these checks, so a responder
 that then refuses (existing contact, non-contributory key, malformed
 offer) leaves the initiator to complete one-sided: its `complete`
 returns the stored response and it creates the contact.
+
+This is a two-DH agreement (`TwoDhKeyAgreement`, `exchange/key_agreement.rs`),
+not Signal's X3DH (there are no prekeys and no third DH). The HKDF label
+`"vauchi-x3dh-key-v2"` (like the `x3dh` vector key and `x3dh_pubkey`
+payload field) retains the historical name intentionally for wire and
+test-vector compatibility (vauchi/private#1525). Because both DH terms
+use the responder's static key, compromising that static key reveals
+every session it responded to and allows key-compromise impersonation
+of the responder; in the relay exchange the offer's key is generated
+fresh per offer and zeroized on completion (B3). Compromising only the
+initiator's static key does not reveal `shared` without the ephemeral
+secret.
 
 **B3. Complete** (`complete_relay_exchange`). The initiator polls
 `complete` with the code; `None` until the claim lands. It computes

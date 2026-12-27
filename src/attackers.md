@@ -4,12 +4,39 @@
 
 # Attackers
 
-One table per attacker: what they hold, what they see, what they can
-do, and which claims speak to them. Every row is drawn from the
-chapters, which name the source; this page only arranges them so that
-a reviewer who starts from a threat finds the claims to swing at.
-Where a claim is *partial*, its entry in [Security Claims](claims.md)
-says what is missing.
+One table per attacker on Vauchi: what they hold, what they see, what
+they can do, and which claims speak to them. Every row is drawn from the
+chapters, which name the source; this page stands on its own as the
+threat model so a reviewer who starts from a threat finds the trust
+boundaries, observations, and claims to swing at without first chasing
+the codebase. Where a claim is *partial*, its entry in
+[Security Claims](claims.md) says what is missing; see
+[Cryptographic Assumptions and Model Scope](crypto-and-models.md) for
+the primitive inventory, failure modes, and formal-model exclusions.
+
+## Trust boundaries
+
+Vauchi separates trust into five zones:
+
+1. **User device and OS secure storage** (trusted while not compromised):
+   holds the identity seed, contact shared keys, ratchet states, and the
+   storage master key / background receive key. All card encryption,
+   signing, and verification happen here.
+2. **Outer relay** (`vauchi-ohttp-relay`, untrusted for content):
+   terminates (via its front proxy) client TLS, sees client IP addresses
+   and encapsulated request sizes/times, and forwards RFC 9458 OHTTP
+   bytes to the gateway. Stateless on disk.
+3. **Application relay** (`vauchi-relay`, untrusted for content and
+   identities): OHTTP gateway and store-and-forward blob store. Sees
+   mailbox tokens, padded sizes, timing, and the three identity-bound
+   routes (purge, guardian sets, recovery proofs), but no plaintext
+   cards and—when separated from the outer relay—no client IP addresses.
+4. **Network** (untrusted): assumed to observe, delay, drop, reorder,
+   or tamper with any packet between device, outer relay, and gateway.
+5. **Contacts and guardians** (partially trusted): each contact holds
+   only the fields granted to it and its pairwise shared key; guardians
+   each hold one sealed Shamir share (useless below threshold) and learn
+   neither other guardians nor card contents.
 
 ## The application relay operator
 
@@ -27,11 +54,17 @@ OHTTP window keys.
 - **Can**: withhold, reorder, replay and delay blobs; correlate one
   fetcher's per-day requests by their timing on the immediate path
   (requests carry one day's tokens each since core!2060,
-  vauchi/private#890); intersect the token sets of one fetcher's
-  cycles within a day, whose real tokens repeat while the padding is
-  fresh, to tell the two apart (vauchi/private#946); recompute every
-  past token of a channel once it also obtains that channel's shared
-  key.
+  vauchi/private#890) and correlate the three-request burst of a link
+  exchange (Link Exchange, security considerations); intersect the
+  token sets of one fetcher's cycles within a day, whose real tokens
+  repeat while the padding is fresh, to tell the two apart and bound
+  the fetcher's contact count (vauchi/private#946); link catch-up
+  requests to the past days they revisit; recompute every past token
+  of a channel once it also obtains that channel's shared key. Server-side
+  jitter (`generate_jitter`) is configured but uncalled on HTTP paths
+  (Relay A9), so immediate-path fetches receive blobs without added
+  relay delay; the active timing mitigation for fetches and
+  acknowledgements is the outer relay's 900 s delayed path (Relay B5).
 - **Cannot** (claims): read a card or an update (S1); forge, replay or roll back an update (S2, partial); learn a client's address, against a
   single host (S3, partial while one operator runs both hops); learn
   an identity from a mailbox token (S4, partial as above); learn
@@ -59,6 +92,48 @@ content meet in one party. The delayed path spreads the timing;
 nothing else separates them. S3 is partial for exactly this reason.
 Host separation closes the gate for the alpha and beta; the first
 release requires a second operator.
+
+## Compelled or coerced relay operator(s)
+
+A legal order, seizure, or covert coercion against a relay operator
+yields different material depending on whether it is a point-in-time
+snapshot or ongoing compelled logging, and whether one or both hops
+are compelled:
+
+- **Application relay seized (snapshot at rest)**: yields the SQLite
+  store of opaque padded ciphertexts indexed by daily mailbox tokens,
+  arrival timestamps, active recovery proofs (version 3: `new_pk` in
+  the clear, proof body sealed to `old_pk`), sealed guardian sets
+  indexed by `SHA-256(owner_pk || "guardians")`, the `VOW1` seed file
+  covering at most three 24-hour OHTTP windows (previous, current,
+  next), and the 90-day OHTTP intermediate signing key (never the
+  offline anchor). It yields no card plaintext, no user IP addresses
+  (when hops are separated), and no identity keys for mailbox traffic.
+- **Outer relay seized (snapshot at rest)**: holds no persistent
+  database on disk. Process memory holds only active per-IP rate-limit
+  buckets and in-flight delayed-path tickets with their encapsulated
+  answers (at most 900 s). It yields no inner actions, mailbox tokens,
+  or plaintext.
+- **Compelled ongoing logging (application relay alone)**: can record
+  every fetch's token set and arrival/ack timestamps over time,
+  intersect within-day sets to separate real tokens from padding
+  (vauchi/private#946), link catch-up fetches to prior days, observe
+  which identity hashes store guardian sets or recovery proofs, and
+  observe purge keys. It still cannot decrypt cards or updates (S1),
+  forge or replay updates (S2), or learn client IP addresses (S3, once
+  hops are operated separately).
+- **Compelled ongoing logging (outer relay alone)**: can log client IP
+  addresses, request timestamps, encapsulated sizes, and delayed
+  tickets. It cannot decapsulate requests or substitute a gateway key
+  (Relay B4).
+- **Both operators compelled together (or the single operator in
+  alpha)**: can link client IP addresses to inner actions and mailbox
+  tokens—immediately on synchronous paths (send, exchange, purge) and
+  within the 900 s delay window on delayed fetches—and can log full
+  activity timing. Even under total relay compulsion, card plaintext
+  stays unreadable (S1), updates cannot be forged (S2), and past
+  contact-channel ciphertexts stay secret under Double Ratchet forward
+  secrecy (S11).
 
 ## A network observer
 

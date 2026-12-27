@@ -25,15 +25,20 @@ implements them today.
 - **Falsifiable.** The [claims](claims.md) are numbered S1 to S20.
   Each states its attacker, the exact statement, what it would mean if
   it were false, and the test, lemma or lane that backs it. That
-  chapter is the invitation: it says where to swing.
+  chapter is the invitation: it says where to swing, and
+  [Cryptographic Assumptions and Model Scope](crypto-and-models.md#where-to-look-first)
+  names the five least-settled areas to check first.
 - **Checked.** The [test vectors](vectors.md) are produced by the
   shipped functions and verified by Core's test suite, and the
   [wire schemas](schemas.md) are generated from the wire types with the
   parser's bounds proved against it; CI fails when a copy here differs
   from Core's or an example stops validating.
-- **Honest about absences.** A two-DH key agreement whose derivation
-  labels still say x3dh, a SPAKE2 library no one has audited, the
-  relay's view of timing: each is written down where it belongs.
+- **Honest about absences.** Every cryptographic primitive, its locked
+  crate version, what happens if it breaks (including the unaudited
+  `spake2` fork and the frozen `x3dh` compatibility labels), and the
+  bounded scenario and exclusions of every Tamarin, Quint and Kani model
+  are collected in
+  [Cryptographic Assumptions and Model Scope](crypto-and-models.md).
 
 ## How to read it
 
