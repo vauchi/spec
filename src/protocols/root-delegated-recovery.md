@@ -1,18 +1,19 @@
 <!-- SPDX-FileCopyrightText: 2026 Mattia Egloff <mattia.egloff@pm.me> -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- description: Planned wire contracts, bounded encodings, monotonic sequencing, and maximum-size transport budgets for ADR-089 root-delegated device recovery (not built). -->
+<!-- description: Wire contracts, bounded encodings, monotonic sequencing, and maximum-size transport budgets for ADR-089 root-delegated device recovery (implemented in vauchi-core). -->
 
-# Root-Delegated Device Recovery (planned)
+# Root-Delegated Device Recovery
 
-> **Status: planned, not built (ADR-089, vauchi/private#1664).** Accepted
-> by the owner on 2026-12-27; supersedes ADR-018, ADR-083 (Social
-> Recovery Part D), and proposed ADR-088. Only Slice 0 (crate approval
-> for RustCrypto `ml-kem` and `ml-dsa`) and Slice 1 (wire contracts,
-> behavioral scenarios, and structural wire-parser vectors) exist so
-> far. Production cryptography, certificate verification, storage,
-> guardian recovery, and multi-device end-to-end evidence belong to
-> Slices 2–9. Shipped or partial status is reserved until Slice 9
-> completes with full evidence.
+> **Status: implemented in `vauchi-core` (`core!2663`, `core!2665`, `e2e!386`; ADR-089, vauchi/private#1664).**
+> Accepted by the owner on 2026-12-27; supersedes ADR-018, ADR-083
+> (Social Recovery Part D), and proposed ADR-088. ML-DSA-44 and hybrid
+> X25519 + ML-KEM-768 primitives, certificate verification, storage,
+> contact pinning, local 2-of-3 guardian setup/recovery/maintenance,
+> ADR-083 removal (`identity/succession.rs`, `next_identity.spthy`,
+> `guardian_succession.qnt`), and real-relay E2E verification are
+> implemented in `vauchi-core` and `e2e`. Native mobile/desktop shell
+> UI wiring, physical device verification, and an independent
+> cryptographic audit remain pre-release work before general release.
 
 ## Goal
 
@@ -442,5 +443,5 @@ Acceptance rules (contact-independent monotonic sequencing):
 Structural wire-contract vectors (Slice 1; generated independently in
 Python and checked by Core's wire-contract tests):
 `root-delegated-recovery-wire-vectors-v1.json` in
-[Test Vectors](../vectors.md#root-delegated-device-recovery-planned).
+[Test Vectors](../vectors.md#root-delegated-device-recovery).
 Real FIPS 203/204 cryptographic vectors are added in Slice 2.

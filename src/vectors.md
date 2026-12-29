@@ -133,8 +133,9 @@ Downloads:
 ## Moves to the next key (superseded by ADR-089)
 
 Known-answer values for Social Recovery D1 and D6, the superseded
-ADR-083 format (replaced on 2026-12-27 by ADR-089; retained as
-historical reference until Slice 9 removes `identity/succession.rs`).
+ADR-083 format (replaced on 2026-12-27 by ADR-089; `identity/succession.rs`
+and `identity_move_codec_tests.rs` were removed in `core!2663`, retained
+here as historical reference only).
 
 - `identity-move-vectors-v1.json`: three next seeds under `alg` `0x01`
   (Ed25519), their keys and commitments (D1), two moves with their
@@ -151,13 +152,13 @@ Download:
 {{#include vectors/identity-move-vectors-v1.json}}
 ```
 
-## Root-Delegated Device Recovery (planned)
+## Root-Delegated Device Recovery
 
 Structural wire-contract vectors for
-[Root-Delegated Device Recovery (planned)](./protocols/root-delegated-recovery.md)
-(ADR-089, vauchi/private#1664; not built). Generated independently in
-Python and checked by Core's wire-contract tests; real FIPS 203/204
-cryptographic vectors are added in Slice 2.
+[Root-Delegated Device Recovery](./protocols/root-delegated-recovery.md)
+(ADR-089, vauchi/private#1664; implemented in `vauchi-core`). Generated
+independently in Python and checked by Core's `root_delegated_wire_tests.rs`,
+alongside FIPS 203/204 cryptographic tests in `root_delegated_pq_primitives_tests.rs`.
 
 - `root-delegated-recovery-wire-vectors-v1.json`: domain-separated
   identity and key-fingerprint hashes, 45-byte `SeedPayload` encodings,
