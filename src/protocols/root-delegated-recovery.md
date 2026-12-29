@@ -1,6 +1,6 @@
 <!-- SPDX-FileCopyrightText: 2026 Mattia Egloff <mattia.egloff@pm.me> -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- description: Wire contracts, bounded encodings, monotonic sequencing, and maximum-size transport budgets for ADR-089 root-delegated device recovery (implemented in vauchi-core). -->
+<!-- description: Wire contracts, bounded encodings, monotonic sequencing, and transport budgets for ADR-089 root-delegated device recovery in vauchi-core. -->
 
 # Root-Delegated Device Recovery
 
