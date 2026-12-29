@@ -76,6 +76,14 @@ Setup (offline roots generated once):
   Sign DeviceCertificate(D1) + RegistryCertificate(gen=0, seq=1, [D1]) with R
   Zeroize R, E, and shares immediately
 
+Guided onboarding (one-time session):
+  Each guardian creates a fresh hybrid KEM keypair and VGEO offer
+  Owner validates all 3 offers and their root-signed identity chains
+  Owner seals one share to each guardian and returns one VGER response each
+  Both sides compare the 6-digit SAS and derive the same contact key via hybrid KEM
+  Complete only after all 3 shares are delivered and verified
+  Background, cancellation, or process loss before completion resets the incomplete identity
+
 Routine device replacement (e.g., phone D1 lost, tablet D2 retained):
   New phone D3 generates keys -> optional signed RegistryStateResponse from contacts
   Owner unlocks R -> signs DeviceCertificate(D3)
@@ -336,6 +344,68 @@ responder_signature      ML-DSA-44 signature        2,420 bytes
 
 Signing preimage: "vauchi-root-registry-state-v1" || responder_pk(1312) || wire[0..wire.len()-2420]
 ```
+
+#### 4.8 `GuardianEnrollmentOffer` (variable, at most 65,536 bytes)
+
+`VGEO` carries one guardian's public identity chain and a fresh hybrid KEM
+public key. It carries no contact key, recovery seed, or guardian share.
+
+```text
+magic                 "VGEO"                            4 bytes
+format_version        0x01                              1 byte
+suite_version         0x01                              1 byte
+ceremony_id           16-byte sharing ceremony ID      16 bytes
+identity_id           32-byte stable identity ID       32 bytes
+root_pk               ML-DSA-44 root public key      1,312 bytes
+emergency_pk          ML-DSA-44 emergency public key 1,312 bytes
+registry_len          u16 BE                            2 bytes
+registry_cert         root-signed RegistryCertificate  registry_len bytes
+active_count          u8 (1..=10)                       1 byte
+For each active device certificate:
+  cert_len            u16 BE                            2 bytes
+  device_cert         root-signed DeviceCertificate    cert_len bytes
+display_name_len      u16 BE                            2 bytes
+display_name          UTF-8 (1..=100 Unicode scalars)  display_name_len bytes
+kem_x25519_pk         fresh X25519 public key          32 bytes
+kem_mlkem_ek          fresh ML-KEM-768 public key    1,184 bytes
+```
+
+#### 4.9 `GuardianEnrollmentResponse` (variable, at most 65,536 bytes)
+
+`VGER` carries the owner's public identity chain, the public hybrid
+encapsulation used to derive the contact key, and only the intended
+guardian's sealed share. The shared contact key itself is never serialized.
+
+```text
+magic                 "VGER"                            4 bytes
+format_version        0x01                              1 byte
+suite_version         0x01                              1 byte
+ceremony_id           16-byte sharing ceremony ID      16 bytes
+identity_id           32-byte stable identity ID       32 bytes
+root_pk               ML-DSA-44 root public key      1,312 bytes
+emergency_pk          ML-DSA-44 emergency public key 1,312 bytes
+registry_len          u16 BE                            2 bytes
+registry_cert         root-signed RegistryCertificate  registry_len bytes
+active_count          u8 (1..=10)                       1 byte
+For each active device certificate:
+  cert_len            u16 BE                            2 bytes
+  device_cert         root-signed DeviceCertificate    cert_len bytes
+display_name_len      u16 BE                            2 bytes
+display_name          UTF-8 (1..=100 Unicode scalars)  display_name_len bytes
+sender_x25519_pk      ephemeral X25519 public key      32 bytes
+mlkem_ciphertext      ML-KEM-768 ciphertext          1,088 bytes
+share_len             u16 BE                            2 bytes
+share_envelope        sealed GuardianShareEnvelope     share_len bytes
+```
+
+The contact key is derived with hybrid X25519 + ML-KEM-768 under context
+`vauchi-guardian-enrollment-contact-v1`. Both parties compare
+`SHA-256("vauchi-guardian-enrollment-sas-v1" || VGEO || VGER)` as six
+decimal digits (`u32_be(first 4 bytes) mod 1,000,000`). All three offers are
+validated, including their root-signed identity chains, before any contact or
+guardian state is written. Unknown fields, trailing bytes, invalid names,
+duplicate identities or KEM keys, self-enrollment, mixed ceremonies, wrong
+recipients, and SAS mismatches are refused without partial state.
 
 ### 5. Maximum-size transport budgets and ML-DSA-44 costs
 
