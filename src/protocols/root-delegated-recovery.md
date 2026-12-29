@@ -77,17 +77,21 @@ Setup (offline roots generated once):
   Zeroize R, E, and shares immediately
 
 Guided onboarding (one-time session):
-  Each guardian creates a fresh hybrid KEM keypair and VGEO offer
+  Owner displays ceremony_id = SHA-256("vauchi-guardian-enrollment-ceremony-v1" || identity_id)[0..16] as 32 hex
+  Each guardian enters that ceremony ID and creates a fresh hybrid KEM keypair and VGEO offer
   Owner validates all 3 offers and their root-signed identity chains
   Owner seals one share to each guardian and returns one VGER response each
   Both sides compare the 6-digit SAS and derive the same contact key via hybrid KEM
   Complete only after all 3 shares are delivered and verified
   Background, cancellation, or process loss before completion resets the incomplete identity
 
-Routine device replacement (e.g., phone D1 lost, tablet D2 retained):
-  New phone D3 generates keys -> optional signed RegistryStateResponse from contacts
-  Owner unlocks R -> signs DeviceCertificate(D3)
-                  -> signs ONE RegistryCertificate(gen, max_seq + 1, [D2, D3], retired=[D1])
+Routine device addition or replacement (e.g., phone D1 lost, tablet D2 retained):
+  New phone D3 generates keys -> public RootRecoveryChallenge + 6-digit SAS to retained device D2
+  D2 verifies the challenge and SAS -> binds D3's keys to its pinned identity in VDJO
+  Owner unlocks R from the 24-word paper backup on D2
+  D2 signs DeviceCertificate(D3) and ONE RegistryCertificate for the add or replacement
+  D2 -> D3 : VDJO + VDJR with the new registry, active certificates, and D3 certificate
+  D3 validates the challenge, response, and its own device-key binding before persisting ordinary state
   Zeroize R immediately
   Trickle deduplicated DeviceCertificate(D3) + RegistryCertificate over Notice Core
   (or hand over immediately in person); offline contacts catch up asynchronously
@@ -307,6 +311,16 @@ new_device_signing_pk ML-DSA-44 public key          1,312 bytes
                                                 Total: 2,598 bytes
 ```
 
+`RootRecoveryChallenge` is used both for guardian recovery and for the
+`VDJO`/`VDJR` routine device join. Its 6-digit SAS is
+`SHA-256("vauchi-root-recovery-sas-v1" || challenge_wire)` formatted as
+`u32_be(first 4 bytes) mod 1,000,000` in six decimal digits. The clean
+device keeps the corresponding device keys only in an ephemeral session
+(zeroized on drop or cancellation). Each session can be consumed once; a
+session used for a routine join cannot also be used to request guardian
+shares. Authorization checks `now < expires_at` and verifies the SAS before
+unlocking `R`.
+
 #### 4.6 `GuardianShareRelease` (1,267 bytes; local QR/BLE only)
 
 ```text
@@ -354,7 +368,7 @@ public key. It carries no contact key, recovery seed, or guardian share.
 magic                 "VGEO"                            4 bytes
 format_version        0x01                              1 byte
 suite_version         0x01                              1 byte
-ceremony_id           16-byte sharing ceremony ID      16 bytes
+ceremony_id           16-byte owner-derived ceremony ID 16 bytes
 identity_id           32-byte stable identity ID       32 bytes
 root_pk               ML-DSA-44 root public key      1,312 bytes
 emergency_pk          ML-DSA-44 emergency public key 1,312 bytes
@@ -380,7 +394,7 @@ guardian's sealed share. The shared contact key itself is never serialized.
 magic                 "VGER"                            4 bytes
 format_version        0x01                              1 byte
 suite_version         0x01                              1 byte
-ceremony_id           16-byte sharing ceremony ID      16 bytes
+ceremony_id           16-byte owner-derived ceremony ID 16 bytes
 identity_id           32-byte stable identity ID       32 bytes
 root_pk               ML-DSA-44 root public key      1,312 bytes
 emergency_pk          ML-DSA-44 emergency public key 1,312 bytes
@@ -398,6 +412,13 @@ share_len             u16 BE                            2 bytes
 share_envelope        sealed GuardianShareEnvelope     share_len bytes
 ```
 
+`ceremony_id` is `SHA-256("vauchi-guardian-enrollment-ceremony-v1" ||
+identity_id)[0..16]`. It is public, deterministic per owner identity, and
+shared by the owner with all three guardians so independent guardian UIs do
+not generate incompatible random ceremonies. It is not an authentication
+secret; the SAS and paper-root/root-key checks provide ceremony binding and
+identity proof.
+
 The contact key is derived with hybrid X25519 + ML-KEM-768 under context
 `vauchi-guardian-enrollment-contact-v1`. Both parties compare
 `SHA-256("vauchi-guardian-enrollment-sas-v1" || VGEO || VGER)` as six
@@ -406,6 +427,68 @@ validated, including their root-signed identity chains, before any contact or
 guardian state is written. Unknown fields, trailing bytes, invalid names,
 duplicate identities or KEM keys, self-enrollment, mixed ceremonies, wrong
 recipients, and SAS mismatches are refused without partial state.
+
+#### 4.10 `DeviceJoinOffer` (variable, at most 65,536 bytes)
+
+`VDJO` asks a retained ordinary device to authorize a new device with the
+paper-backed root. The retained device constructs it from the clean device's
+verified public `RootRecoveryChallenge` and its own pinned identity, then
+returns it with `VDJR`; this bootstraps the clean device without a separate
+identity wire object. The challenge's in-person SAS must match before the
+retained device unlocks `R`. `VDJO` contains only public identity and device
+keys. The optional lost device ID selects replacement; its absence selects
+addition.
+
+```text
+magic                 "VDJO"                            4 bytes
+format_version        0x01                              1 byte
+suite_version         0x01                              1 byte
+identity_id           32-byte stable identity ID       32 bytes
+root_pk               ML-DSA-44 root public key      1,312 bytes
+emergency_pk          ML-DSA-44 emergency public key 1,312 bytes
+new_device_id         32-byte new device ID            32 bytes
+new_device_signing_pk ML-DSA-44 device public key    1,312 bytes
+new_device_x25519_pk  new device X25519 public key     32 bytes
+new_device_mlkem_ek   new device ML-KEM-768 key      1,184 bytes
+lost_device_present   u8 (0 or 1)                       1 byte
+lost_device_id        32-byte retired device ID        32 bytes if present
+display_name_len      u16 BE                            2 bytes
+display_name          UTF-8 (1..=100 Unicode scalars)  display_name_len bytes
+```
+
+#### 4.11 `DeviceAuthorizationResponse` (variable, at most 65,536 bytes)
+
+`VDJR` returns the root-signed registry state after authorization. It never
+contains `R`, `E`, a paper-root seed, or any existing device's private key.
+
+```text
+magic                 "VDJR"                            4 bytes
+format_version        0x01                              1 byte
+suite_version         0x01                              1 byte
+registry_len          u16 BE                            2 bytes
+registry_cert         root-signed RegistryCertificate  registry_len bytes
+active_count          u8 (1..=10)                       1 byte
+For each active device certificate:
+  cert_len            u16 BE                            2 bytes
+  device_cert         root-signed DeviceCertificate    cert_len bytes
+new_cert_len          u16 BE                            2 bytes
+new_device_cert       root-signed DeviceCertificate    new_cert_len bytes
+root_pk               ML-DSA-44 root public key      1,312 bytes
+emergency_pk          ML-DSA-44 emergency public key 1,312 bytes
+display_name_len      u16 BE                            2 bytes
+display_name          UTF-8 (1..=100 Unicode scalars)  display_name_len bytes
+```
+
+The authorizer checks challenge expiry and SAS, then checks that the offer
+identity and root/emergency keys match its own pinned state before unlocking
+`R`. The joiner requires the response identity and keys to match the offer and
+the offer's new-device keys to match its unexpired challenge. It verifies the
+registry and active-device certificate chain and requires `new_device_cert` to
+occur in that active set. It persists state only after finding an active
+certificate bound to the exact new device ID, signing public key, X25519
+public key, and ML-KEM public key from its locally generated challenge keys.
+Invalid versions, flags, names, certificates, identities, challenges, oversized
+objects, and trailing bytes fail without partial initialization.
 
 ### 5. Maximum-size transport budgets and ML-DSA-44 costs
 
